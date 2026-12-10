@@ -1,0 +1,20 @@
+name = "call-rehearsal"
+main = "src/worker.js"
+compatibility_date = "2026-05-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Gemini API 가 일부 에지 위치(지역 미지원)에서 막혀서 워커를 미국 리전에 고정한다
+[placement]
+mode = "targeted"
+region = "gcp:us-central1"
+
+# 이용 제한: Cloudflare Rate Limiting (IP 당 60초에 40번, 통화 연습은 턴마다 호출과 음성 합성이 같이 일어남)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2612"
+simple = { limit = 40, period = 60 }
