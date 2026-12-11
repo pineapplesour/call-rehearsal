@@ -234,20 +234,24 @@ const Rec = {
   },
 };
 let player = null;
-async function speak(text, mode, onEnd) {
+async function speak(text, mode, onEnd0) {
   if (player) { player.pause(); player = null; }
+  // 어떤 경우에도 onEnd는 한 번만, 그리고 반드시 불리게 한다(음성이 막혀 통화가 멈추지 않게)
+  let fired = false; const onEnd = () => { if (fired) return; fired = true; clearTimeout(guard); onEnd0 && onEnd0(); };
+  let guard = setTimeout(onEnd, 30000);
   try {
-    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, mode }) });
+    const r = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, mode }), signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error('tts');
     const url = URL.createObjectURL(await r.blob());
-    player = new Audio(url); player.onended = () => { URL.revokeObjectURL(url); onEnd && onEnd(); };
+    player = new Audio(url); player.onended = () => { URL.revokeObjectURL(url); onEnd(); }; player.onerror = onEnd;
     await player.play();
   } catch {
-    // 서버 음성이 안 되면 브라우저 내장 음성으로 대신 읽는다
+    // 서버 음성이 안 되면 브라우저 내장 음성으로 대신 읽는다. 내장 음성이 없거나 끝 신호가 안 오면 글 길이만큼 기다렸다 넘어간다
+    clearTimeout(guard); guard = setTimeout(onEnd, 1500 + text.length * 180);
     if ('speechSynthesis' in window) {
       const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.rate = mode === 'busy' ? 1.25 : 1.05;
-      u.onend = () => onEnd && onEnd(); speechSynthesis.cancel(); speechSynthesis.speak(u);
-    } else onEnd && onEnd();
+      u.onend = onEnd; u.onerror = onEnd; speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } else onEnd();
   }
 }
 
