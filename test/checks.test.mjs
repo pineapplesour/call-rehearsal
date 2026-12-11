@@ -202,3 +202,13 @@ test('피드백: "변경해 드릴게요. 성함 맞으시죠?"처럼 뒤에 확
   assert.equal(f.goals[1].done, true);
   assert.match(f.goals[1].evidence, /변경해 드릴게요/);
 });
+
+test('피드백: "아직 확정 안 됐습니다…가능해요"처럼 제안만 한 상대 말은 수락이 아니다', () => {
+  const plan = { goals: [{ id: 'g1', text: '기존 예약 취소하기' }] };
+  const history = [
+    { who: 'me', text: '22일로 바꿀 수 있을까요?' },
+    { who: 'them', text: '아직 확정 안 됐습니다. 22일은 안 되고, 23일 수요일은 오전 10시나 오후 4시 반만 가능해요.' },
+  ];
+  const f = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '아직 확정 안 됐습니다. 22일은 안 되고, 23일 수요일은 오전 10시나 오후 4시 반만 가능해요.' }] }, plan, history);
+  assert.equal(f.goals[0].done, false);
+});

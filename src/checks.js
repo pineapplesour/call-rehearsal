@@ -124,7 +124,8 @@ export function checkTurn(t, plan, text) {
 }
 
 // 5) 피드백: 근거 문장이 실제 대화에 있는지, 조건과 관련 있는지, 상대가 받아들였는지 확인. 아니면 '달성'을 인정하지 않는다
-const ACCEPT = /(알겠|드릴게|드렸|해 드릴|됐습|됐어|되었|완료|처리|잡아|접수|변경해|취소해|가능해요|가능합니다|할게요|그렇게 하)/;
+const ACCEPT = /(알겠|드릴게|드렸|해 드릴|됐습|됐어|되었|완료|처리|잡아|접수|변경해|취소해|할게요|그렇게 하)/;
+const NEG = /(안\s*(돼|되|됐)|못\s|않|없|어렵|불가)/;
 const TOPICS = [
   [/(날짜|시간|일시|일정|언제|시각)/, /(\d{1,2}\s*(월|일|시)|[월화수목금토일]요일|오전|오후|내일|모레|다음\s*주|이번\s*주|정오)/],
   [/(주의|준비물|준비 사항|안내 사항|챙길)/, /(주의|준비|안내|챙기|챙겨|가져|지참|금식|드시|오시면|오세요|미리)/],
@@ -132,7 +133,7 @@ const TOPICS = [
   [/(주소|배송지)/, /(주소|배송지|[로길]\s*\d|\d+동|\d+호)/],
 ];
 // 되묻는 문장(…?)이 아닌 문장에 수락 표현이 있어야 한다: "변경해 드릴게요. 성함 맞으시죠?"는 수락, "네, 주문번호가요?"는 아님
-const accepts = (t) => String(t).split(/(?<=[.?!])\s+/).some((x) => !/\?\s*$/.test(x.trim()) && ACCEPT.test(x));
+const accepts = (t) => String(t).split(/(?<=[.?!])\s+/).some((x) => !/\?\s*$/.test(x.trim()) && ACCEPT.test(x) && !NEG.test(x));
 export function relevant(goalText, text) {
   for (const [g, t] of TOPICS) if (g.test(goalText) && !t.test(text)) return false;
   return true;
@@ -150,8 +151,9 @@ export function checkFeedback(f, plan, history) {
     // 그 뒤에 상대가 받아들인 말(네·알겠·해 드릴·됐·완료 …)이 있어야 인정
     let supported = true, shown = g.evidence;
     const at = verified ? history.findIndex((h) => found(g.evidence, [norm(h.text)])) : -1;
-    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text) && at >= 0 && history[at].who === 'me') {
-      const acc = history.slice(at + 1).find((h) => h.who === 'them' && accepts(h.text) && relevant(pg.text, h.text));
+    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text) && at >= 0) {
+      // 근거가 내 말이면 그 뒤, 상대 말이면 그 말부터 보고 상대가 실제로 받아들인 문장을 찾는다
+      const acc = history.slice(history[at].who === 'me' ? at + 1 : at).find((h) => h.who === 'them' && accepts(h.text) && relevant(pg.text, h.text));
       supported = !!acc;
       if (acc) shown = acc.text; // 근거는 상대가 받아들인 말로 보여 준다
     }
@@ -159,8 +161,8 @@ export function checkFeedback(f, plan, history) {
     const related = !verified || relevant(pg.text, shown) || (at >= 0 && relevant(pg.text, history[at].text));
     let done = !!g.done;
     if (done && !(verified && supported && related)) { done = false; downgraded++; }
-    const note = g.done && verified && !supported ? '상대가 받아들인 말이 없어 아직 못 이룬 걸로 봤어요'
-      : g.done && verified && !related ? '근거 문장이 이 조건과 관련이 없어 아직 못 이룬 걸로 봤어요' : (g.note || '');
+    const note = g.done && verified && !related ? '근거 문장이 이 조건과 관련이 없어 아직 못 이룬 걸로 봤어요'
+      : g.done && verified && !supported ? '상대가 받아들인 말이 없어 아직 못 이룬 걸로 봤어요' : (g.note || '');
     return { id: pg.id, text: pg.text, done, evidence: verified && related ? shown : '', note };
   });
   const improve = (f.improve || []).filter((x) => found(x.quote, mine)).slice(0, 3);
