@@ -37,27 +37,54 @@ export function checkPlan(p, goal) {
 const GENERIC = new Set(['고객센터', '택배사', '병원', '치과', '의원', '약국', '은행', '카드사', '관리사무소', '주민센터', '행정복지센터', '콜센터', '상담센터', '서비스센터', '보건소', '학원', '대학교', '학교']);
 const ORG = /[가-힣A-Za-z]{1,10}(통운|택배|로지스|은행|카드|텔레콤|모바일|병원|의원|치과|한의원|약국|마트|센터|공사|대학교|학원|부동산|공단)/g;
 const RELATIVE = /(오늘|내일|모레|이번\s*주|다음\s*주|다다음\s*주|다음\s*달|이번\s*달|주말|[월화수목금토일]요일)/;
+// 사용자 입력(source)에서 인정할 날짜 목록을 만든다: 직접 말한 날짜, "다음 주 화요일"·"내일" 같은 상대 날짜를 달력으로 계산한 값,
+// "다음 주로"처럼 주만 말했으면 그 주 7일, "일주일 뒤"면 말한 날짜 + 7일
+export function allowedDates(source, nowMs = Date.now()) {
+  const base = new Date(nowMs + 9 * 3600 * 1000);
+  const y0 = base.getUTCFullYear(), m0 = base.getUTCMonth() + 1;
+  const key = (dt) => `${dt.getUTCMonth() + 1}-${dt.getUTCDate()}`;
+  const day = (k) => new Date(Date.UTC(y0, m0 - 1, base.getUTCDate() + k));
+  const out = new Set(); const explicit = [];
+  const s = String(source || '');
+  for (const [, m, d] of s.matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)) { const y = +m < m0 - 2 ? y0 + 1 : y0; explicit.push(new Date(Date.UTC(y, m - 1, +d))); }
+  for (const [, d] of s.replace(/\d{1,2}월\s*\d{1,2}일/g, '').matchAll(/(?<![\d월])(\d{1,2})\s*일(?!\s*(동안|간|정도|쯤|치|분))/g)) {
+    for (const mm of [m0, m0 + 1]) explicit.push(new Date(Date.UTC(y0, mm - 1, +d)));
+  }
+  explicit.forEach((dt) => out.add(key(dt)));
+  for (const m of s.matchAll(/(이번|다음|다다음)\s*주\s*([월화수목금토일])요일/g)) { const r = relDate(m[0], nowMs); if (r) out.add(`${+r.slice(5, 7)}-${+r.slice(8)}`); }
+  for (const w of ['오늘', '내일', '모레']) if (s.includes(w)) { const r = relDate(w, nowMs); out.add(`${+r.slice(5, 7)}-${+r.slice(8)}`); }
+  const dow = (base.getUTCDay() + 6) % 7;
+  for (const [, w] of s.matchAll(/(이번|다음|다다음)\s*주(?!\s*[월화수목금토일]요일)/g)) {
+    const off = { 이번: 0, 다음: 7, 다다음: 14 }[w] - dow; for (let i = 0; i < 7; i++) out.add(key(day(off + i)));
+  }
+  if (/(일주일|한\s*주)\s*(쯤\s*)?(뒤|후|미루|연기)/.test(s) || /일주일쯤/.test(s)) {
+    for (const dt of explicit.slice(0, 1)) for (let k = 5; k <= 9; k++) out.add(key(new Date(dt.getTime() + k * 86400000)));
+  }
+  return out;
+}
 export function groundScript(s, source, nowMs = Date.now()) {
   const src = norm(source);
   const rel = RELATIVE.test(source);
   const now = new Date(nowMs + 9 * 3600 * 1000);
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const flagged = new Set();
-  // 사용자가 날짜를 직접 말했으면(예: 16일, 22일) 대본의 날짜는 그 안에서만 인정한다(대본 안 날짜 엇갈림 방지)
-  const srcDays = new Set([...String(source).matchAll(/(\d{1,2})\s*일(?!\s*(동안|간|정도|쯤))/g)].map((x) => +x[1]));
+  const allowed = allowedDates(source, nowMs);
   const dateOk = (m, d) => {
     if (src.includes(norm(`${m}월${d}일`))) return true;
-    if (srcDays.size) return srcDays.has(d);
+    if (allowed.size) return allowed.has(`${m}-${d}`);
     if (!rel) return false;
     const y = +m < now.getUTCMonth() - 1 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
     const diff = (Date.UTC(y, m - 1, d) - today) / 86400000;
-    return diff >= 0 && diff <= 31; // 사용자가 "다음 주"처럼 말했으면 앞으로 한 달 안 날짜는 계산한 값으로 인정
+    return diff >= 0 && diff <= 31;
   };
+  const mark = (all) => (flagged.add(all), `[확인 필요: ${all}]`);
   const fix = (t) => {
     if (!t) return t;
-    t = t.replace(/(\d{1,2})월\s*(\d{1,2})일/g, (all, m, d) => (dateOk(+m, +d) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
-    t = t.replace(/(?<![\d\[])\d[\d-]{2,}\d(?!\s*(시|분|원|일|월))/g, (all) => (src.includes(norm(all)) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
-    t = t.replace(ORG, (all) => (GENERIC.has(all) || src.includes(norm(all)) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
+    t = t.replace(/\d{2,4}년\s*(생|\d{1,2}월\s*\d{1,2}일(생)?)/g, (all) => (src.includes(norm(all)) ? all : mark(all))); // 생년월일
+    t = t.replace(/(?<!확인 필요: [^\]]*)(\d{1,2})월\s*(\d{1,2})일/g, (all, m, d) => (dateOk(+m, +d) ? all : mark(all)));
+    t = t.replace(/[가-힣0-9]{1,12}(로|길)\s*\d+(-\d+)?(번지)?|\d{1,4}동\s*\d{1,4}호/g, (all) => (src.includes(norm(all)) ? all : mark(all))); // 주소
+    t = t.replace(/(?<![\d\[])\d[\d-]{2,}\d(?!\s*(시|분|원|일|월|년|호|동))/g, (all) => (src.includes(norm(all)) ? all : mark(all)));
+    t = t.replace(ORG, (all) => (GENERIC.has(all) || src.includes(norm(all)) ? all : mark(all)));
     return t;
   };
   const out = { ...s, opening: fix(s.opening), main: fix(s.main), confirm: fix(s.confirm), closing: fix(s.closing),
@@ -93,9 +120,16 @@ export function checkFeedback(f, plan, history) {
   const goals = (plan.goals || []).map((pg) => {
     const g = byId[pg.id] || { id: pg.id, done: false, evidence: '', note: '' };
     const verified = !!g.evidence && found(g.evidence, lines);
+    // 상대가 받아 줘야 이뤄지는 조건(변경·취소·접수·확정 등)은 내 요청 문장만으로는 안 된다: 근거가 내 말뿐이면
+    // 그 뒤에 상대가 받아들인 말(네·알겠·해 드릴·됐·완료 …)이 있어야 인정
+    let supported = true;
+    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text)) {
+      const i = history.findIndex((h) => found(g.evidence, [norm(h.text)]));
+      if (i >= 0 && history[i].who === 'me') supported = history.slice(i + 1).some((h) => h.who === 'them' && /(네|알겠|드릴게|드렸|됐|되었|완료|처리|잡아|접수|변경해|취소해|가능해요|가능합니다)/.test(h.text));
+    }
     let done = !!g.done;
-    if (done && !verified) { done = false; downgraded++; }
-    return { id: pg.id, text: pg.text, done, evidence: verified ? g.evidence : '', note: g.note || '' };
+    if (done && !(verified && supported)) { done = false; downgraded++; }
+    return { id: pg.id, text: pg.text, done, evidence: verified ? g.evidence : '', note: !supported && g.done ? '상대가 받아들인 말이 없어 아직 못 이룬 걸로 봤어요' : (g.note || '') };
   });
   const improve = (f.improve || []).filter((x) => found(x.quote, mine)).slice(0, 3);
   // 다음 연습 추천: 값 검사. 성공 조건을 못 채웠는데 ready=true면 코드가 되돌린다

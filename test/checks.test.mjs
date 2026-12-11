@@ -32,9 +32,9 @@ test('대본: 지어낸 회사 이름·지난 날짜·번호를 [확인 필요]�
 });
 
 test('대본: "다음 주"라고 했으면 계산한 앞날짜는 인정한다', () => {
-  const s = checkScript({ opening: '', main: '12월 22일 화요일로 바꿀 수 있을까요?', qa: [], branches: [], confirm: '', closing: '', scenarios: [] },
+  const s = checkScript({ opening: '', main: '12월 15일 화요일로 바꿀 수 있을까요?', qa: [], branches: [], confirm: '', closing: '', scenarios: [] },
     [{ label: '바꿀 시간', value: '다음 주 화요일 오후' }], '치과 예약을 다음 주로 미루고 싶어요', NOW);
-  assert.equal(s.main, '12월 22일 화요일로 바꿀 수 있을까요?');
+  assert.equal(s.main, '12월 15일 화요일로 바꿀 수 있을까요?'); // 12-11(금) 기준 다음 주 화요일
   assert.deepEqual(s.checks.unverified, []);
 });
 
@@ -107,13 +107,38 @@ test('통화 뒤 정리: 옮기려던 원래 날짜로 다시 잡히면 표시�
 
 test('대본: 사용자가 말한 날짜와 다른 날짜를 AI가 쓰면 [확인 필요]', () => {
   const goal = '치과 예약을 12월 16일 수요일 오후 2시에서 일주일쯤 뒤로 미루고 싶어요';
-  const s = checkScript({ org_name: '하늘치과', opening: '', main: '12월 23일 수요일로 바꾸고 싶어요.', confirm: '12월 22일 화요일 오후 3시로 변경된 거 맞죠?', closing: '', qa: [], branches: [], scenarios: [] },
+  const s = checkScript({ org_name: '하늘치과', opening: '', main: '12월 29일 화요일로 바꾸고 싶어요.', confirm: '12월 22일 화요일 오후 3시로 변경된 거 맞죠?', closing: '', qa: [], branches: [], scenarios: [] },
     [{ label: '희망 날짜', value: '12월 22일 화요일 오후 3시' }], goal, NOW);
-  assert.match(s.main, /\[확인 필요: 12월 23일\]/);
+  assert.match(s.main, /\[확인 필요: 12월 29일\]/);
   assert.doesNotMatch(s.confirm, /확인 필요/);
 });
 
 test('통화 뒤 정리: 주말 날짜 할 일을 표시한다', () => {
   const a = checkAfter({ todos: [{ title: '치과에 다시 전화하기', date: '2026-12-13', time: '', evidence: '' }] }, '', NOW, '');
   assert.equal(a.todos[0].weekend, true);
+});
+
+test('대본: 바르게 계산한 상대 날짜는 그대로 두고, 생년월일·주소 같은 지어낸 값은 [확인 필요]', () => {
+  const goal = '인터넷 설치 날짜를 다음 주 화요일로 바꾸고 싶어요. 이름은 박형빈이에요';
+  const s = checkScript({ org_name: '통신사 고객센터', opening: '', main: '12월 15일 화요일로 바꿔 주세요. 생년월일은 85년 5월 12일이고 주소는 서울시 마포구 백범로 123이에요.', confirm: '', closing: '', qa: [], branches: [], scenarios: [] }, [], goal, NOW);
+  assert.match(s.main, /12월 15일 화요일로/);
+  assert.doesNotMatch(s.main, /확인 필요: 12월 15일/);
+  assert.match(s.main, /\[확인 필요: 85년 5월 12일\]/);
+  assert.match(s.main, /\[확인 필요: 백범로 123\]/);
+});
+
+test('대본: "일주일쯤 뒤로"면 원래 날짜 + 7일 언저리는 인정', () => {
+  const goal = '치과 예약을 12월 16일 수요일 오후 2시에서 일주일쯤 뒤로 미루고 싶어요';
+  const s = checkScript({ org_name: '하늘치과', opening: '', main: '12월 23일 수요일로 바꾸고 싶어요.', confirm: '12월 30일로 맞죠?', closing: '', qa: [], branches: [], scenarios: [] }, [], goal, NOW);
+  assert.doesNotMatch(s.main, /확인 필요/);
+  assert.match(s.confirm, /\[확인 필요: 12월 30일\]/);
+});
+
+test('피드백: 내 요청 문장만으로는 "취소 완료"를 인정하지 않는다', () => {
+  const plan = { goals: [{ id: 'g1', text: '기존 토요일 일정 취소' }] };
+  const history = [{ who: 'them', text: '네, 헬스장입니다.' }, { who: 'me', text: '토요일 PT 일정 취소하고 싶어서요.' }, { who: 'them', text: '성함이 어떻게 되세요?' }];
+  const f = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '토요일 PT 일정 취소하고 싶어서요.' }] }, plan, history);
+  assert.equal(f.goals[0].done, false);
+  const ok = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '토요일 PT 일정 취소하고 싶어서요.' }] }, plan, [...history.slice(0, 2), { who: 'them', text: '네, 토요일 일정 취소해 드렸어요.' }]);
+  assert.equal(ok.goals[0].done, true);
 });
