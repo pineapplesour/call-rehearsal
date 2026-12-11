@@ -16,7 +16,9 @@
 5. 연습 상황(순조로움 / 원하는 시간이 이미 참 / 예상 밖 질문)과 상대 성격(친절 / 바쁨 / 깐깐)을 고르고 연습 통화를 겁니다.
    마이크 버튼을 누르고 말한 뒤 한 번 더 누르면 됩니다. 마이크가 없으면 글로 적어도 됩니다.
 6. 끊으면 피드백이 나옵니다. 성공 조건마다 실제 대화 문장을 근거로 달성 여부를 보여 줍니다.
+   AI 코치가 결과를 보고 다음 단계를 고릅니다: 못 채운 조건을 연습할 상황·성격으로 바로 다시 걸기, 또는 이제 진짜 전화 걸기.
 7. 진짜 통화를 겁니다(통화용 짧은 대본 제공). 끝나고 결과를 말로 남기면 확정 사항과 할 일을 뽑아 달력 파일(.ics)로 줍니다.
+   다시 걸어야 할 전화가 남으면 "이 전화 준비하기"로 다음 통화 준비가 바로 시작됩니다.
 
 화재·폭행 같은 긴급 상황을 적으면 연습 대신 119·112로 바로 안내합니다.
 
@@ -31,6 +33,9 @@ src/
   worker.js    Cloudflare Worker. /api/plan, /api/script, /api/turn, /api/tts, /api/feedback, /api/after
   prompts.js   단계별 지시문과 JSON 스키마 (Gemini 구조화 출력)
   checks.js    AI 답을 코드로 검사·보정하는 장치
+test/
+  checks.test.mjs  검사 장치 단위 시험 (npm test)
+  e2e.py           배포본을 모바일 화면으로 끝까지 조작하는 E2E 시험 (Python Playwright)
 wrangler.toml
 ```
 
@@ -38,21 +43,24 @@ wrangler.toml
 
 | 단계 | API | 모델 |
 | --- | --- | --- |
-| 통화 계획 | `/api/plan` | Gemini 구조화 출력 (gemini-3-flash-preview, 늦으면 gemini-2.5-flash를 함께 호출) |
+| 통화 계획 | `/api/plan` | Gemini 구조화 출력. 정확도 우선 목록(gemini-3-flash-preview → gemini-2.5-flash → gemini-flash-lite-latest)을 몇 초 간격으로 차례로 불러 먼저 온 답을 씀 |
 | 대본·연습 상황 | `/api/script` | 같음 |
-| 상대역 한 턴 | `/api/turn` | Gemini. 마이크 녹음을 오디오로 함께 보내 받아 적기와 상대역 답을 한 번에 처리 |
-| 상대 목소리 | `/api/tts` | Gemini TTS (성격마다 다른 목소리) |
-| 피드백 | `/api/feedback` | Gemini 구조화 출력 |
-| 통화 뒤 정리 | `/api/after` | Gemini (음성 또는 글) |
+| 상대역 한 턴 | `/api/turn` | 속도 우선 목록(gemini-flash-lite-latest 먼저). 마이크 녹음을 오디오로 함께 보내 받아 적기와 상대역 답을 한 번에 처리 |
+| 상대 목소리 | `/api/tts` | gemini-2.5-flash-preview-tts (성격마다 다른 목소리) |
+| 피드백·다음 단계 | `/api/feedback` | 정확도 우선 목록. 다음 연습 상황·성격 또는 "이제 걸어도 됨"을 AI가 고름 |
+| 통화 뒤 정리 | `/api/after` | 정확도 우선 목록 (음성 또는 글). 다시 걸 전화가 있으면 follow_up |
+
+각 응답의 `meta.model`에 실제로 답한 모델 이름이 남습니다.
 
 ### 코드가 확인하는 일 (`src/checks.js`)
 
 - 계획: 사용자가 말하지 않은 값(예약번호, 날짜 등)을 AI가 채우면 지우고 다시 묻기
 - 대본: 남은 빈칸 `[...]`, 사용자 정보가 실제로 들어갔는지 표시. 날짜와 요일이 어긋나면 달력 기준으로 바로잡기
-- 상대역: 너무 긴 답 자르기, 성공 조건 id 정리
-- 피드백: 근거 문장이 실제 대화에 없으면 "달성" 판정을 취소. 고칠 말 인용도 실제로 한 말만 남김
-- 통화 뒤 정리: 날짜·시간 형식 검사, 근거 없는 할 일 표시
-- 긴급 상황: AI 호출 전에 문구로 걸러 112·119·109 안내
+- 대본: 입력에 없던 날짜·전화번호·회사 이름을 AI가 넣으면 `[확인 필요: …]`로 바꾸고 화면에 알림
+- 상대역: 너무 긴 답 자르기, 성공 조건 id 정리(통화 중 달성한 조건이 화면에 누적 표시)
+- 피드백: 근거 문장이 실제 대화에 없으면 "달성" 판정을 취소. 고칠 말 인용도 실제로 한 말만 남김. 못 채운 조건이 있는데 AI가 "이제 걸어도 된다"고 하면 되돌림
+- 통화 뒤 정리: 날짜·시간 형식 검사, 근거 없는 할 일 표시. "다음 주 수요일"·"내일" 같은 상대 날짜는 코드가 달력으로 계산해 AI 계산을 덮어씀
+- 긴급 상황: AI 호출 전에 문구로 걸러 112·119·109 안내 ("강도 높은 운동" 같은 오탐은 시험으로 확인)
 
 말한 횟수와 머뭇거린 시간은 AI가 아니라 화면에서 직접 잰 값입니다.
 
@@ -73,6 +81,13 @@ wrangler deploy                       # 배포
 
 `wrangler.toml`의 `[[ratelimits]]`는 IP당 60초 40회 이용 제한입니다. `[placement]`는 Gemini API를 쓸 수 있는 리전에 워커를 고정합니다.
 
+## 시험
+
+```bash
+npm test                       # checks.js 단위 시험 (Node 18+)
+python3 test/e2e.py URL shots  # 배포본 E2E: 계획→대본→연습 통화→피드백→통화 뒤 정리→긴급 안내, 장면별 캡처
+```
+
 ## 개발 도구
 
-Cloudflare Workers, Google Gemini API, JavaScript, Playwright(E2E 검사), 코딩 보조로 Claude Code를 썼습니다.
+Cloudflare Workers, Google Gemini API, JavaScript, Playwright(E2E 시험), 코딩 보조로 Claude Code를 썼습니다.

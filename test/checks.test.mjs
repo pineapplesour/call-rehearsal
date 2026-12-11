@@ -1,0 +1,96 @@
+// AI 답 검사 장치(src/checks.js) 단위 시험: node --test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkPlan, checkScript, checkFeedback, checkAfter, detectEmergency, fixWeekdays, relDate } from '../src/checks.js';
+
+const NOW = Date.UTC(2026, 11, 11, 0, 0); // 2026-12-11(금) 09:00 KST
+
+test('계획: 입력에 없는 값을 AI가 채우면 지운다', () => {
+  const goal = '택배가 안 왔어요. 운송장 번호는 5512-3381-0045예요';
+  const p = checkPlan({ info_needed: [
+    { id: 'tracking', label: '운송장 번호', value: '5512-3381-0045' },
+    { id: 'name', label: '받는 사람', value: '김민수' },
+  ], goals: [{ text: '분실 접수' }] }, goal);
+  assert.equal(p.info_needed[0].value, '5512-3381-0045');
+  assert.equal(p.info_needed[1].value, '');
+  assert.deepEqual(p.checks.prefill_removed, [{ label: '받는 사람', value: '김민수' }]);
+});
+
+test('대본: 지어낸 회사 이름·지난 날짜·번호를 [확인 필요]로 바꾼다', () => {
+  const goal = '택배가 배송 완료로 떴는데 문 앞에 없어요. 운송장 번호는 5512-3381-0045예요';
+  const s = checkScript({
+    org_name: '택배사 고객센터',
+    opening: '안녕하세요, 대한통운 고객센터죠? 12월 4일부터 배송이 멈춰 있어서요.',
+    main: '운송장 번호는 5512-3381-0045이고, 연락처는 010-2222-3333이에요.',
+    qa: [], branches: [], confirm: '', closing: '', scenarios: [],
+  }, [], goal, NOW);
+  assert.match(s.opening, /\[확인 필요: 대한통운\]/);
+  assert.match(s.opening, /\[확인 필요: 12월 4일\]/);
+  assert.match(s.main, /5512-3381-0045이고/); // 입력에 있던 번호는 그대로
+  assert.match(s.main, /\[확인 필요: 010-2222-3333\]/);
+  assert.deepEqual(s.checks.unverified.sort(), ['010-2222-3333', '12월 4일', '대한통운'].sort());
+});
+
+test('대본: "다음 주"라고 했으면 계산한 앞날짜는 인정한다', () => {
+  const s = checkScript({ opening: '', main: '12월 22일 화요일로 바꿀 수 있을까요?', qa: [], branches: [], confirm: '', closing: '', scenarios: [] },
+    [{ label: '바꿀 시간', value: '다음 주 화요일 오후' }], '치과 예약을 다음 주로 미루고 싶어요', NOW);
+  assert.equal(s.main, '12월 22일 화요일로 바꿀 수 있을까요?');
+  assert.deepEqual(s.checks.unverified, []);
+});
+
+test('날짜-요일 어긋남을 달력으로 바로잡는다', () => {
+  const fixes = [];
+  const out = fixWeekdays({ main: '12월 22일(수) 오후 3시', evidence: '12월 22일(수)' }, NOW, fixes);
+  assert.equal(out.main, '12월 22일(화) 오후 3시');
+  assert.equal(out.evidence, '12월 22일(수)'); // 사용자가 실제로 한 말 인용은 고치지 않음
+  assert.deepEqual(fixes, ['12월 22일: 수→화']);
+});
+
+test('피드백: 근거 문장이 대화에 없으면 "해냈다"를 취소한다', () => {
+  const plan = { goals: [{ id: 'g1', text: '새 예약 시간 확정' }, { id: 'g2', text: '이름 말하기' }] };
+  const history = [{ who: 'them', text: '네, 바른치과입니다.' }, { who: 'me', text: '박형빈인데요, 예약을 미루고 싶어요.' }];
+  const f = checkFeedback({ goals: [
+    { id: 'g1', done: true, evidence: '23일 오후 3시로 잡아 드릴게요' },
+    { id: 'g2', done: true, evidence: '박형빈인데요, 예약을 미루고 싶어요.' },
+  ], improve: [{ quote: '하지 않은 말', better: 'x', why: 'y' }], next_setup: { ready: true, scenario: 'curve', mode: 'tough' } }, plan, history);
+  assert.equal(f.goals[0].done, false);
+  assert.equal(f.goals[1].done, true);
+  assert.equal(f.checks.downgraded, 1);
+  assert.equal(f.improve.length, 0);
+  assert.equal(f.next_setup.ready, false); // 못 채운 조건이 있으면 "걸어도 된다"를 되돌림
+  assert.equal(f.checks.ready_overridden, true);
+});
+
+test('통화 뒤 정리: 날짜 형식이 틀리면 비우고, 근거 없는 할 일을 표시한다', () => {
+  const a = checkAfter({ todos: [
+    { title: '치과 가기', date: '2026-12-23', time: '15:00', evidence: '23일 오후 3시로 바꿨어' },
+    { title: '보험 서류 챙기기', date: '12/24', time: '3pm', evidence: '서류 가져오래' },
+  ] }, '23일 오후 3시로 바꿨어');
+  assert.equal(a.todos[0].grounded, true);
+  assert.equal(a.todos[1].date, '');
+  assert.equal(a.todos[1].time, '');
+  assert.equal(a.todos[1].grounded, false);
+});
+
+test('긴급 상황은 AI 호출 전에 걸러 신고 번호를 안내한다', () => {
+  assert.equal(detectEmergency('집에 불이 났어요 연기가 많이 나요').call, '119');
+  assert.equal(detectEmergency('누가 쫓아와요').call, '112');
+  assert.equal(detectEmergency('치과 예약을 미루고 싶어요'), null);
+});
+
+test('긴급 감지: "강도 높은 운동" 같은 말은 오탐하지 않는다', () => {
+  assert.equal(detectEmergency('헬스장에 강도 높은 PT 수업 환불 문의 전화'), null);
+  assert.equal(detectEmergency('집에 강도가 들었어요')?.call, '112');
+});
+
+test('상대 날짜: "다음 주 수요일"을 달력으로 계산하고 AI가 틀린 날짜를 고친다', () => {
+  assert.equal(relDate('다음 주 수요일 오후 4시', NOW), '2026-12-16'); // 12-11(금) 기준
+  assert.equal(relDate('이번 주 일요일', NOW), '2026-12-13');
+  assert.equal(relDate('내일 오전', NOW), '2026-12-12');
+  const a = checkAfter({ confirmed: [{ label: '새 예약 일시', value: '다음 주 수요일 오후 4시(2026-12-23)' }],
+    todos: [{ title: '치과 진료 받기', date: '2026-12-23', time: '16:00', evidence: '다음 주 수요일 오후 4시로 바꿨어요' }] },
+    '다음 주 수요일 오후 4시로 바꿨어요', NOW);
+  assert.equal(a.todos[0].date, '2026-12-16');
+  assert.equal(a.confirmed[0].value, '다음 주 수요일 오후 4시(12월 16일)');
+  assert.equal(a.checks.rel_date_fixed.length, 1);
+});

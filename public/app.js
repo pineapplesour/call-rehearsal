@@ -172,6 +172,7 @@ function scriptView() {
     ${progress(2)}
     <p class="eyebrow">소리 내어 읽어 보세요</p>
     <h1 class="hero">이렇게 말하면 돼요</h1>
+    ${s.checks?.unverified?.length ? `<div class="notice">입력에 없던 내용 ${s.checks.unverified.length}개(${s.checks.unverified.map(esc).join(', ')})를 AI가 대본에 넣어서 [확인 필요]로 바꿨어요. 맞는 값으로 고쳐 말하세요.</div>` : ''}
     ${blanks.length ? `<div class="notice">빈칸 ${blanks.length}개(${blanks.map(esc).join(', ')})는 모르는 정보라 비워 뒀어요. <button class="chip" id="fill" style="margin-left:4px">정보 채우기</button></div>` : ''}
     <div class="script">
       <div class="line them"><div class="who">상대</div><p>네, ${esc(s.org_name)}입니다.</p></div>
@@ -296,7 +297,7 @@ function callView(scId, mode) {
       const heard = text || (d.unclear ? '' : d.heard);
       if (heard) P.history.push({ who: 'me', text: heard });
       P.history.push({ who: 'them', text: d.reply });
-      P.goalsDone = d.goals_done || P.goalsDone; P.hint = d.hint || ''; showGoals(); showHint();
+      P.goalsDone = [...new Set([...P.goalsDone, ...(d.goals_done || [])])]; P.hint = d.hint || ''; showGoals(); showHint();
       bubble('them', d.reply);
       const after = () => {
         if (d.end_call) return endCall('상대가 전화를 끊었어요');
@@ -347,6 +348,7 @@ async function feedback(P, sc) {
     avgChars: Math.round(mine.reduce((a, h) => a + h.text.length, 0) / mine.length),
     avgWait: P.waits.length ? +(P.waits.reduce((a, b) => a + b, 0) / P.waits.length).toFixed(1) : null,
     secs: Math.round((Date.now() - P.started) / 1000),
+    mode: P.mode,
   };
   const stop = loading('통화를 돌아보고 있어요', ['성공 조건을 대화에서 찾기', '근거 문장 확인', '고칠 말 고르기']);
   try {
@@ -379,10 +381,18 @@ function feedbackView(rec) {
     ${f.missed.length ? `<h3>빠뜨리면 다시 전화해야 해요</h3><ul class="list">${f.missed.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <div class="notice blue">다음엔 이것 하나만: ${esc(f.next_try)}</div>
   </section>
+  ${f.next_setup ? `<section class="sec" id="nextbox">
+    <p class="eyebrow">AI 코치가 고른 다음 단계</p>
+    ${f.next_setup.ready ? `<h2>이제 진짜 전화를 걸어도 돼요</h2><p class="muted">${esc(f.next_setup.reason)}</p>`
+      : `<h2>${SC_ICON[f.next_setup.scenario]} ${esc(S.script.scenarios.find((x) => x.id === f.next_setup.scenario)?.title || SC_DESC[f.next_setup.scenario])} · ${esc(MODES.find((m) => m.id === f.next_setup.mode).title)}</h2><p class="muted">${esc(f.next_setup.reason)}</p>
+      <button class="btn sub" id="nextgo" style="margin-top:12px">추천대로 바로 다시 걸기</button>`}
+    ${f.checks?.ready_overridden ? '<p class="small">AI는 "걸어도 된다"고 했지만 못 채운 성공 조건이 있어 한 번 더 연습을 권해요.</p>' : ''}
+  </section>` : ''}
   <section class="sec"><h2>대화 다시 보기</h2><div class="script">${rec.history.map((h) => `<div class="line ${h.who === 'me' ? 'me' : ''}"><div class="who">${h.who === 'me' ? '나' : '상대'}</div><p>${esc(h.text)}</p></div>`).join('')}</div></section>
   ${cta(`<div class="row2"><button class="btn sub" id="again">다시 연습</button><button class="btn" id="real">진짜 전화하기</button></div>`)}`;
   top();
   $('#again').onclick = scriptView; $('#real').onclick = realView;
+  const ng = $('#nextgo'); if (ng) ng.onclick = () => { S.lastSc = f.next_setup.scenario; S.lastMode = f.next_setup.mode; saveCur(); callView(f.next_setup.scenario, f.next_setup.mode); };
 }
 
 /* ---------------- 6. 진짜 통화 + 결과 정리 ---------------- */
@@ -438,12 +448,14 @@ function afterView() {
   </section>
   <section class="sec">
     <h2>할 일</h2>
+    ${a.follow_up ? `<div class="notice blue">다시 걸어야 할 전화: ${esc(a.follow_up)} <button class="chip" id="follow" style="margin-left:4px">이 전화 준비하기</button></div>` : ''}
     ${a.todos.length ? a.todos.map((t, i) => `<div class="todo"><div><b>${esc(t.title)}</b><span>${t.date ? esc(t.date) + (t.time ? ' ' + esc(t.time) : '') : '날짜 없음'}${t.grounded ? '' : ' · 근거 확인 필요'}</span></div>${t.date ? `<button class="btn sm sub" data-i="${i}">달력에 넣기</button>` : ''}</div>`).join('') : '<p class="muted">새로 생긴 할 일은 없어요.</p>'}
   </section>
   ${cta(`<div class="row2"><button class="btn ghost" id="log">내 기록</button><button class="btn" id="home">새 통화 준비</button></div>`)}`;
   top();
   view.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => ics(a.todos[b.dataset.i])));
   $('#log').onclick = logView; $('#home').onclick = () => { S = null; sessionStorage.removeItem('cr.cur'); home(); };
+  const fu = $('#follow'); if (fu) fu.onclick = () => { const g = a.follow_up; S = null; sessionStorage.removeItem('cr.cur'); home(g); };
 }
 function ics(t) {
   const d = t.date.replace(/-/g, ''); const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';

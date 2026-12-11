@@ -169,7 +169,7 @@ async function handleScript(b, env) {
   const plan = b.plan || {};
   const answers = Array.isArray(b.answers) ? b.answers.slice(0, 12).map((a) => ({ id: clip(a.id, 40), label: clip(a.label, 60), value: clip(a.value, 200) })) : [];
   const { model, ms, data } = await callJSON(env, { parts: [{ text: scriptPrompt(goal, plan, answers, kstNow()) }], schema: SCRIPT_SCHEMA, system: 'You write realistic Korean phone-call scripts. Output JSON only.', temperature: 0.5, timeout: 45000, hedge: 12000 });
-  return json({ ...withDateFix(checkScript(data, answers)), meta: { model, ms } });
+  return json({ ...checkScript(withDateFix(data), answers, goal), meta: { model, ms } });
 }
 
 async function handleTurn(b, env) {

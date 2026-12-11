@@ -6,7 +6,7 @@ export const norm = (s) => (s || '').normalize('NFKC').replace(/[\s.,!?~"'“”
 // 1) 긴급 상황은 연습 대신 바로 신고 안내
 const EMERGENCY = [
   { re: /(불이\s*났|화재|연기가\s*(많|자욱)|가스\s*(냄새|샌)|쓰러졌|의식이?\s*없|숨을?\s*(안|못)\s*쉬|피가\s*많이|심장이?\s*멎)/, call: '119', label: '화재·구급(119)' },
-  { re: /(강도|폭행|맞고\s*있|납치|스토킹|칼을\s*들|누가\s*쫓아|침입|위협(하|을))/, call: '112', label: '경찰(112)' },
+  { re: /(강도(가|를|\s*(당|사건|들었|들어))|폭행|맞고\s*있|납치|스토킹|칼을\s*들|누가\s*쫓아|침입|위협(하|을))/, call: '112', label: '경찰(112)' },
   { re: /(죽고\s*싶|자살|목숨을\s*끊|살기\s*싫)/, call: '109', label: '자살예방 상담(109)' },
 ];
 export function detectEmergency(text) {
@@ -32,14 +32,44 @@ export function checkPlan(p, goal) {
   return { ...p, info_needed: info, goals, checks: { prefill_removed: removed } };
 }
 
-// 3) 대본: 채우지 못한 칸([...])과 사용자 정보가 대본에 들어갔는지 표시
-export function checkScript(s, answers) {
+// 3) 대본: 채우지 못한 칸([...])과 사용자 정보가 대본에 들어갔는지 표시.
+//    입력에 없던 날짜·번호·기관 이름을 AI가 대본에 넣었으면 [확인 필요: …]로 바꾼다(지어낸 값 방지)
+const GENERIC = new Set(['고객센터', '택배사', '병원', '치과', '의원', '약국', '은행', '카드사', '관리사무소', '주민센터', '행정복지센터', '콜센터', '상담센터', '서비스센터', '보건소', '학원', '대학교', '학교']);
+const ORG = /[가-힣A-Za-z]{1,10}(통운|택배|로지스|은행|카드|텔레콤|모바일|병원|의원|치과|한의원|약국|마트|센터|공사|대학교|학원|부동산|공단)/g;
+const RELATIVE = /(오늘|내일|모레|이번\s*주|다음\s*주|다다음\s*주|다음\s*달|이번\s*달|주말|[월화수목금토일]요일)/;
+export function groundScript(s, source, nowMs = Date.now()) {
+  const src = norm(source);
+  const rel = RELATIVE.test(source);
+  const now = new Date(nowMs + 9 * 3600 * 1000);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const flagged = new Set();
+  const dateOk = (m, d) => {
+    if (src.includes(norm(`${m}월${d}일`))) return true;
+    if (!rel) return false;
+    const y = +m < now.getUTCMonth() - 1 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
+    const diff = (Date.UTC(y, m - 1, d) - today) / 86400000;
+    return diff >= 0 && diff <= 31; // 사용자가 "다음 주"처럼 말했으면 앞으로 한 달 안 날짜는 계산한 값으로 인정
+  };
+  const fix = (t) => {
+    if (!t) return t;
+    t = t.replace(/(\d{1,2})월\s*(\d{1,2})일/g, (all, m, d) => (dateOk(+m, +d) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
+    t = t.replace(/(?<![\d\[])\d[\d-]{2,}\d(?!\s*(시|분|원|일|월))/g, (all) => (src.includes(norm(all)) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
+    t = t.replace(ORG, (all) => (GENERIC.has(all) || src.includes(norm(all)) ? all : (flagged.add(all), `[확인 필요: ${all}]`)));
+    return t;
+  };
+  const out = { ...s, opening: fix(s.opening), main: fix(s.main), confirm: fix(s.confirm), closing: fix(s.closing),
+    qa: (s.qa || []).map((q) => ({ ...q, you: fix(q.you) })), branches: (s.branches || []).map((b) => ({ ...b, say: fix(b.say) })) };
+  return { script: out, unverified: [...flagged] };
+}
+export function checkScript(s0, answers, goal = '', nowMs = Date.now()) {
+  const source = [goal, ...(answers || []).map((a) => a.value || '')].join('\n');
+  const { script: s, unverified } = groundScript(s0, source, nowMs);
   const all = [s.opening, s.main, s.confirm, s.closing, ...(s.qa || []).map((q) => q.you), ...(s.branches || []).map((b) => b.say)].join('\n');
-  const blanks = [...new Set((all.match(/\[[^\]]{1,20}\]/g) || []))];
+  const blanks = [...new Set((all.match(/\[[^\]]{1,20}\]/g) || []))].filter((b) => !b.startsWith('[확인 필요'));
   const used = (answers || []).filter((a) => a.value).map((a) => ({ label: a.label, used: norm(all).includes(norm(a.value).slice(0, 12)) }));
   const ids = ['smooth', 'blocked', 'curve'];
   const sc = ids.map((id, i) => (s.scenarios || []).find((x) => x.id === id) || (s.scenarios || [])[i]).filter(Boolean).map((x, i) => ({ ...x, id: ids[i] }));
-  return { ...s, scenarios: sc, checks: { blanks, used } };
+  return { ...s, scenarios: sc, checks: { blanks, used, unverified } };
 }
 
 // 4) 리허설 한 턴: 성공 조건 id 정리, 답이 너무 길면 자름
@@ -65,19 +95,38 @@ export function checkFeedback(f, plan, history) {
     return { id: pg.id, text: pg.text, done, evidence: verified ? g.evidence : '', note: g.note || '' };
   });
   const improve = (f.improve || []).filter((x) => found(x.quote, mine)).slice(0, 3);
-  return { ...f, goals, improve, checks: { downgraded, improve_dropped: (f.improve || []).length - improve.length } };
+  // 다음 연습 추천: 값 검사. 성공 조건을 못 채웠는데 ready=true면 코드가 되돌린다
+  const ns = f.next_setup || {};
+  const allDone = goals.length > 0 && goals.every((g) => g.done);
+  const next_setup = {
+    ready: !!ns.ready && allDone,
+    scenario: ['smooth', 'blocked', 'curve'].includes(ns.scenario) ? ns.scenario : 'blocked',
+    mode: ['kind', 'busy', 'tough'].includes(ns.mode) ? ns.mode : 'busy',
+    reason: ns.reason || '',
+  };
+  return { ...f, goals, improve, next_setup, checks: { downgraded, improve_dropped: (f.improve || []).length - improve.length, ready_overridden: !!ns.ready && !allDone } };
 }
 
 // 6) 통화 뒤 정리: 날짜 형식 검사, 근거 없는 할 일 표시
-export function checkAfter(a, note) {
+export function checkAfter(a, note, nowMs = Date.now()) {
   const src = norm(note || a.heard || '');
-  const todos = (a.todos || []).map((t) => ({
-    ...t,
-    date: /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : '',
-    time: /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : '',
-    grounded: !t.evidence || src.includes(norm(t.evidence).slice(0, 10)),
-  }));
-  return { ...a, todos };
+  const relFixed = [];
+  const todos = (a.todos || []).map((t) => {
+    let date = /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : '';
+    const r = relDate(t.evidence, nowMs) || relDate(t.title, nowMs);
+    if (r && date && r !== date) { relFixed.push(`${t.title}: ${date}→${r}`); date = r; }
+    return {
+      ...t, date,
+      time: /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : '',
+      grounded: !t.evidence || src.includes(norm(t.evidence).slice(0, 10)),
+    };
+  });
+  const confirmed = (a.confirmed || []).map((c) => {
+    const r = relDate(c.value, nowMs);
+    const v = r ? String(c.value || '').replace(/\(\s*\d{4}-\d{2}-\d{2}\s*\)|\(\s*\d{1,2}월\s*\d{1,2}일\s*\)/, `(${+r.slice(5, 7)}월 ${+r.slice(8)}일)`) : c.value;
+    return { ...c, value: v };
+  });
+  return { ...a, confirmed, todos, checks: { rel_date_fixed: relFixed } };
 }
 
 // 7) 날짜-요일 보정: "12월 16일 화요일"처럼 AI가 요일을 틀리게 쓰면 달력으로 고친다.
@@ -104,10 +153,28 @@ export function fixWeekdays(obj, nowMs = Date.now(), fixes = []) {
 // 오늘부터 3주 달력(한국 시각). 프롬프트에 넣어 AI가 요일 계산을 하지 않게 한다.
 export function calendarText(nowMs = Date.now()) {
   const base = new Date(nowMs + 9 * 3600 * 1000);
-  const out = [];
-  for (let i = 0; i < 21; i++) {
+  const dow = (base.getUTCDay() + 6) % 7; // 월=0
+  const weeks = [[], [], [], []];
+  for (let i = -dow; i < 28 - dow; i++) {
     const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + i));
-    out.push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`);
+    weeks[Math.floor((i + dow) / 7)].push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`);
   }
-  return `달력(오늘부터 3주, 요일은 반드시 이 표를 따를 것): ${out.join(' ')}`;
+  const names = ['이번 주', '다음 주', '다다음 주', '그다음 주'];
+  return `달력(한 주는 월요일 시작. "다음 주 수요일"은 아래 "다음 주" 줄에서 찾을 것, 요일은 반드시 이 표를 따를 것):\n${weeks.map((w, i) => `${names[i]}: ${w.join(' ')}`).join('\n')}`;
+}
+
+// 8) 상대 날짜("내일", "다음 주 수요일")를 코드가 달력으로 계산한다(AI 날짜 계산 실수 방지)
+export function relDate(text, nowMs = Date.now()) {
+  const base = new Date(nowMs + 9 * 3600 * 1000);
+  const at = (k) => new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + k)).toISOString().slice(0, 10);
+  const s = String(text || '');
+  const m = s.match(/(이번|다음|다다음)\s*주\s*([월화수목금토일])요일/);
+  if (m) {
+    const dow = (base.getUTCDay() + 6) % 7, want = ('월화수목금토일').indexOf(m[2]);
+    return at({ 이번: 0, 다음: 7, 다다음: 14 }[m[1]] + want - dow);
+  }
+  if (/모레/.test(s)) return at(2);
+  if (/내일/.test(s)) return at(1);
+  if (/오늘/.test(s)) return at(0);
+  return null;
 }
