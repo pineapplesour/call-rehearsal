@@ -96,7 +96,14 @@ export function checkScript(s0, answers, goal = '', nowMs = Date.now()) {
   const { script: s, unverified } = groundScript(s0, source, nowMs);
   const all = [s.opening, s.main, s.confirm, s.closing, ...(s.qa || []).map((q) => q.you), ...(s.branches || []).map((b) => b.say)].join('\n');
   const blanks = [...new Set((all.match(/\[[^\]]{1,20}\]/g) || []))].filter((b) => !b.startsWith('[확인 필요'));
-  const used = (answers || []).filter((a) => a.value).map((a) => ({ label: a.label, used: norm(all).includes(norm(a.value).slice(0, 12)) }));
+  // 사용자 정보가 대본에 들어갔는지: 글자 그대로가 아니어도 핵심 낱말(2글자 이상)의 절반 이상이 있으면 들어간 것으로 본다
+  const A = norm(all);
+  const used = (answers || []).filter((a) => a.value).map((a) => {
+    const v = norm(a.value);
+    const words = String(a.value).split(/[\s,·()\/]+/).map((w) => norm(w).replace(/(이에요|예요|이요|요|은|는|이|가|을|를|에|도)$/, '')).filter((w) => w.length >= 2);
+    const hit = words.filter((w) => A.includes(w)).length;
+    return { label: a.label, used: A.includes(v.slice(0, 12)) || (words.length > 0 && hit / words.length >= 0.5) };
+  });
   const ids = ['smooth', 'blocked', 'curve'];
   const sc = ids.map((id, i) => (s.scenarios || []).find((x) => x.id === id) || (s.scenarios || [])[i]).filter(Boolean).map((x, i) => ({ ...x, id: ids[i] }));
   return { ...s, scenarios: sc, checks: { blanks, used, unverified } };

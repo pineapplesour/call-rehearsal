@@ -47,7 +47,7 @@ export const TURN_SCHEMA = O({
   reply: S('전화 받는 사람으로서 할 다음 말. 실제 통화처럼 짧게 1~2문장(최대 60자). 존댓말. 이모지·괄호 지문 금지'),
   goals_done: A(S(''), '성공 조건 id(g1, g2 …) 중 지금까지 대화에서 이미 이뤄진 것 전부(누적). 예: ["g1"]. 하나도 없으면 빈 배열'),
   end_call: B('상대가 통화를 끝내는 말을 했으면 true(사용자가 끝인사를 했거나 볼일이 끝나 인사로 마무리할 때)'),
-  hint: S('사용자가 이어서 할 만한 말 한 문장(대본 참고). 끝났으면 빈 문자열'),
+  hint: S('사용자가 이어서 할 만한 말 한 문장(대본 참고). 사용자의 성공 조건을 지키는 쪽으로(상대 제안에 무조건 따르라고 하지 말고 원하는 조건을 말하거나 조율하게). 끝났으면 빈 문자열'),
 });
 
 export const FEEDBACK_SCHEMA = O({
@@ -71,7 +71,7 @@ export const FEEDBACK_SCHEMA = O({
     ready: B('성공 조건을 다 채웠고 막힘이 적어 진짜 통화를 걸어도 되면 true'),
     scenario: { type: 'STRING', enum: ['smooth', 'blocked', 'curve'] },
     mode: { type: 'STRING', enum: ['kind', 'busy', 'tough'] },
-    reason: S('ready=false면 왜 이 상황·성격으로 한 번 더 연습하면 좋은지, ready=true면 왜 이제 진짜로 걸어도 되는지만 한 문장(ready=true인데 더 연습하라고 쓰지 말 것)'),
+    reason: S('ready=false면 왜 이 상황·성격으로 한 번 더 연습하면 좋은지, ready=true면 왜 이제 진짜로 걸어도 되는지만 한 문장(ready=true인데 더 연습하라고 쓰지 말 것). 고른 scenario·mode와 맞는 이유만 쓸 것'),
   }),
 });
 

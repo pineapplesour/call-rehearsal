@@ -142,3 +142,9 @@ test('피드백: 내 요청 문장만으로는 "취소 완료"를 인정하지 �
   const ok = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '토요일 PT 일정 취소하고 싶어서요.' }] }, plan, [...history.slice(0, 2), { who: 'them', text: '네, 토요일 일정 취소해 드렸어요.' }]);
   assert.equal(ok.goals[0].done, true);
 });
+
+test('대본: 사용자 정보가 글자 그대로가 아니어도 들어갔으면 used=true', () => {
+  const s = checkScript({ org_name: '집주인', opening: '', main: '온수가 안 나오고 보일러에 E-12 오류가 떠요.', confirm: '', closing: '', qa: [], branches: [], scenarios: [] },
+    [{ label: '고장 증상', value: '온수 안 나옴, E-12' }], '보일러 고장', NOW);
+  assert.equal(s.checks.used[0].used, true);
+});
