@@ -131,6 +131,8 @@ const TOPICS = [
   [/환불/, /환불/],
   [/(주소|배송지)/, /(주소|배송지|[로길]\s*\d|\d+동|\d+호)/],
 ];
+// 되묻는 문장(…?)이 아닌 문장에 수락 표현이 있어야 한다: "변경해 드릴게요. 성함 맞으시죠?"는 수락, "네, 주문번호가요?"는 아님
+const accepts = (t) => String(t).split(/(?<=[.?!])\s+/).some((x) => !/\?\s*$/.test(x.trim()) && ACCEPT.test(x));
 export function relevant(goalText, text) {
   for (const [g, t] of TOPICS) if (g.test(goalText) && !t.test(text)) return false;
   return true;
@@ -149,7 +151,7 @@ export function checkFeedback(f, plan, history) {
     let supported = true, shown = g.evidence;
     const at = verified ? history.findIndex((h) => found(g.evidence, [norm(h.text)])) : -1;
     if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text) && at >= 0 && history[at].who === 'me') {
-      const acc = history.slice(at + 1).find((h) => h.who === 'them' && ACCEPT.test(h.text) && !/\?\s*$/.test(h.text.trim()) && relevant(pg.text, h.text));
+      const acc = history.slice(at + 1).find((h) => h.who === 'them' && accepts(h.text) && relevant(pg.text, h.text));
       supported = !!acc;
       if (acc) shown = acc.text; // 근거는 상대가 받아들인 말로 보여 준다
     }

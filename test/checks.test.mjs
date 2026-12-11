@@ -186,3 +186,19 @@ test('계획: 사용자가 말한 "다음 주 금요일 오후"를 날짜로 풀
   assert.equal(p.info_needed[0].value, `${md} 금요일 오후`);
   assert.equal(p.info_needed[1].value, '');
 });
+
+test('피드백: "변경해 드릴게요. 성함 맞으시죠?"처럼 뒤에 확인 질문이 붙어도 수락으로 본다', () => {
+  const plan = { goals: [{ id: 'g1', text: '원래 예약을 취소하기' }, { id: 'g2', text: '원하는 날짜로 새 예약 확정하기' }] };
+  const history = [
+    { who: 'me', text: '16일 예약을 일주일 뒤로 미루고 싶어요.' },
+    { who: 'me', text: '네 그 시간으로 해 주세요.' },
+    { who: 'them', text: '네, 그럼 12월 23일 수요일 오후 4시로 변경해 드릴게요. 성함 박형빈 님 맞으시죠?' },
+  ];
+  const f = checkFeedback({ goals: [
+    { id: 'g1', done: true, evidence: '16일 예약을 일주일 뒤로 미루고 싶어요.' },
+    { id: 'g2', done: true, evidence: '네 그 시간으로 해 주세요.' },
+  ] }, plan, history);
+  assert.equal(f.goals[0].done, true);
+  assert.equal(f.goals[1].done, true);
+  assert.match(f.goals[1].evidence, /변경해 드릴게요/);
+});
