@@ -193,7 +193,7 @@ async function handleTurn(b, env) {
     if (asr.unclear) return json({ heard: '', unclear: true, reply: '죄송한데 잘 안 들렸어요. 다시 한번 말씀해 주시겠어요?', goals_done: [], end_call: false, hint: '', meta: { model: 'asr' } });
     said = asr.heard;
   }
-  const parts = [{ text: kstNow() + '\n' + turnPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, mode, history, text: said, hasAudio: false, turnNo: history.filter((h) => h.who === 'me').length + 1 }) }];
+  const parts = [{ text: kstNow() + '\n' + turnPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, mode, history, text: said, hasAudio: false, focus: clip(b.focus, 200), turnNo: history.filter((h) => h.who === 'me').length + 1 }) }];
   const { model, ms, data } = await callJSON(env, { parts, schema: TURN_SCHEMA, system: 'You role-play the person who answers a Korean phone call, for rehearsal. Stay in character. Output JSON only.', models: FAST, temperature: 0.7, timeout: 20000, hedge: 4500 });
   return json({ ...withDateFix(checkTurn({ ...data, heard: said, unclear: false }, b.plan || {}, said)), meta: { model, ms } });
 }
@@ -201,7 +201,7 @@ async function handleTurn(b, env) {
 async function handleFeedback(b, env) {
   const history = Array.isArray(b.history) ? b.history.slice(-40).map((h) => ({ who: h.who === 'me' ? 'me' : 'them', text: clip(h.text, 400) })) : [];
   if (history.filter((h) => h.who === 'me').length === 0) return json({ error: '아직 말한 내용이 없어요' }, 400);
-  const { model, ms, data } = await callJSON(env, { parts: [{ text: kstNow() + '\n' + feedbackPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, history, stats: b.stats || {} }) }], schema: FEEDBACK_SCHEMA, system: 'You are a warm but honest Korean phone-call coach. Output JSON only.', temperature: 0.3 });
+  const { model, ms, data } = await callJSON(env, { parts: [{ text: kstNow() + '\n' + feedbackPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, history, stats: b.stats || {}, past: Array.isArray(b.past) ? b.past.slice(-3).map((p) => ({ sc: clip(p.sc, 10), mode: clip(p.mode, 10), done: +p.done || 0, all: +p.all || 0, next_try: clip(p.next_try, 160) })) : [] }) }], schema: FEEDBACK_SCHEMA, system: 'You are a warm but honest Korean phone-call coach. Output JSON only.', temperature: 0.3 });
   return json({ ...withDateFix(checkFeedback(data, b.plan || {}, history)), meta: { model, ms } });
 }
 

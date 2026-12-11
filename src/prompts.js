@@ -66,6 +66,7 @@ export const FEEDBACK_SCHEMA = O({
   missed: A(S(''), '말하지 않아서 다시 전화해야 할 수도 있는 정보. 없으면 빈 배열'),
   agreed: S('이 연습 통화에서 정해진 결과 한 문장(예: 12월 18일 오후 3시로 변경). 정해진 게 없으면 빈 문자열'),
   next_try: S('다음 연습 때 하나만 신경 쓸 것 한 문장'),
+  progress: S('지난 연습 기록이 있으면, 그때 짚은 점을 이번에 고쳤는지 대화 근거로 한 문장. 첫 연습이면 빈 문자열'),
   next_setup: O({
     ready: B('성공 조건을 다 채웠고 막힘이 적어 진짜 통화를 걸어도 되면 true'),
     scenario: { type: 'STRING', enum: ['smooth', 'blocked', 'curve'] },
@@ -125,7 +126,7 @@ const MODE_TXT = {
   tough: '깐깐한 응대. 규정과 확인 절차를 중시한다. 본인 확인 정보나 근거를 한두 번 더 묻고, 애매한 말은 그대로 넘어가지 않는다.',
 };
 
-export function turnPrompt({ goal, plan, answers, scenario, mode, history, text, hasAudio, turnNo }) {
+export function turnPrompt({ goal, plan, answers, scenario, mode, history, text, hasAudio, turnNo, focus = '' }) {
   const first = history.length === 0 && !text && !hasAudio;
   return `[연습 통화 상대역 지시]
 당신은 "${scenario.org_name || plan.counterpart || '상대'}"에서 전화를 받는 사람이에요. 사용자가 통화 연습을 하고 있어요.
@@ -143,7 +144,7 @@ ${fmtAnswers(answers)}
 - 사용자가 말하지 않은 정보를 아는 척하지 마세요. 필요한 정보는 직접 물어보세요.
 - 사용자가 끝인사를 하거나 볼일이 끝나면 짧게 인사하고 end_call=true.
 - 연습이라는 걸 말하지 말고, 코칭하지 말고, 상대역만 하세요. 코칭은 hint 칸에만.
-- ${turnNo}번째 사용자 발화예요. 대화가 12번 넘게 오가면 자연스럽게 마무리하세요.
+${focus ? `- 코치 메모(사용자 모르게): 지난 연습에서 사용자가 약했던 점은 "${String(focus).slice(0, 120)}"이에요. 상대역으로서 이 점을 다시 연습하게 되는 상황(예: 그 부분을 되묻거나 애매하게 답하기)을 한 번은 자연스럽게 만드세요.\n` : ''}- ${turnNo}번째 사용자 발화예요. 대화가 12번 넘게 오가면 자연스럽게 마무리하세요.
 ${first ? '- 지금은 전화를 막 받은 순간이에요. 받는 인사만 하세요(예: "네, OO입니다."). heard 는 빈 문자열.' : ''}
 
 지금까지 대화:
@@ -152,7 +153,7 @@ ${fmtHist(history) || '(없음)'}
 ${hasAudio ? '사용자의 이번 말은 첨부한 음성이에요. 먼저 들리는 그대로 heard 에 받아 적고, 그 말에 답하세요. 소리가 비었거나 알아들을 수 없으면 unclear=true, reply 는 "네? 잘 안 들려서요, 다시 한번 말씀해 주시겠어요?"' : first ? '' : `사용자의 이번 말: "${text}"`}`;
 }
 
-export function feedbackPrompt({ goal, plan, answers, scenario, history, stats }) {
+export function feedbackPrompt({ goal, plan, answers, scenario, history, stats, past = [] }) {
   return `사용자가 아래 통화를 연습했어요. 따뜻하지만 정확하게 평가하세요.
 해야 하는 전화: ${goal}
 연습 상황: ${scenario.title || ''} (${scenario.setup || ''})
@@ -162,6 +163,9 @@ ${fmtGoals(plan)}
 ${fmtAnswers(answers)}
 측정값(코드로 잰 것): 사용자 발화 ${stats.turns ?? '?'}번, 평균 ${stats.avgChars ?? '?'}자, 상대 말이 끝나고 말을 시작하기까지 평균 ${stats.avgWait ?? '?'}초
 
+지난 연습 기록(오래된 것부터):
+${past.length ? past.map((p, i) => `${i + 1}회차 ${p.sc}/${p.mode}: 성공 조건 ${p.done}/${p.all}, 그때 짚은 점: ${p.next_try}`).join('\n') : '(이번이 첫 연습)'}
+
 대화:
 ${fmtHist(history)}
 
@@ -169,7 +173,7 @@ ${fmtHist(history)}
 - goals 의 done 은 대화에 실제로 있을 때만 true, evidence 는 위 대화의 한 줄을 글자 그대로(앞의 "나:"/"상대:" 빼고) 복사.
 - improve 의 quote 는 사용자가 실제로 한 말 그대로. 사소한 말투 지적보다 통화 목적에 영향을 준 것 위주로.
 - 칭찬은 실제로 한 말을 근거로. 빈말 금지. 쉬운 ~해요 체.
-- next_setup: 이번 결과를 보고 다음 연습을 직접 고르세요. 못 채운 성공 조건이나 머뭇거린 부분을 연습할 수 있는 상황(smooth/blocked/curve)과 성격(kind/busy/tough)을 고르고, 이번과 똑같은 조합은 피하세요(이번: ${['smooth', 'blocked', 'curve'].includes(scenario.id) ? scenario.id : '?'} / ${['kind', 'busy', 'tough'].includes(stats.mode) ? stats.mode : '?'}). 성공 조건을 모두 채웠고 이미 어려운 상황(blocked·curve)을 해냈다면 ready=true.`;
+- next_setup: 이번 결과를 보고 다음 연습을 직접 고르세요. 못 채운 성공 조건이나 머뭇거린 부분을 연습할 수 있는 상황(smooth/blocked/curve)과 성격(kind/busy/tough)을 고르고, 이번과 지난 연습에서 이미 해낸 조합은 피하세요(이번: ${['smooth', 'blocked', 'curve'].includes(scenario.id) ? scenario.id : '?'} / ${['kind', 'busy', 'tough'].includes(stats.mode) ? stats.mode : '?'}). 성공 조건을 모두 채웠고 이미 어려운 상황(blocked·curve)을 해냈다면 ready=true.`;
 }
 
 export function afterPrompt({ goal, plan, answers, note, hasAudio, now }) {

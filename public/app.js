@@ -293,7 +293,7 @@ function callView(scId, mode) {
     if (text) { mine = bubble('me', text); }
     else if (audio) { mine = bubble('me', '🎙️ …'); }
     try {
-      const d = await api('turn', { goal: S.goal, plan: S.plan, answers: S.answers, scenario: sc, mode, history: P.history, text, audio });
+      const d = await api('turn', { goal: S.goal, plan: S.plan, answers: S.answers, scenario: sc, mode, history: P.history, text, audio, focus: S.practices.at(-1)?.feedback?.next_try || '' });
       if (audio) {
         if (d.unclear || !d.heard) { mine.textContent = '🎙️ (잘 안 들렸어요)'; }
         else { mine.textContent = d.heard; }
@@ -356,7 +356,8 @@ async function feedback(P, sc) {
   };
   const stop = loading('통화를 돌아보고 있어요', ['성공 조건을 대화에서 찾기', '근거 문장 확인', '고칠 말 고르기']);
   try {
-    const f = await api('feedback', { goal: S.goal, plan: S.plan, answers: S.answers, scenario: sc, history: P.history, stats });
+    const past = S.practices.slice(-3).map((p) => ({ sc: p.sc, mode: p.mode, done: p.feedback.goals.filter((g) => g.done).length, all: p.feedback.goals.length, next_try: p.feedback.next_try }));
+    const f = await api('feedback', { goal: S.goal, plan: S.plan, answers: S.answers, scenario: sc, history: P.history, stats, past });
     stop();
     const rec = { at: Date.now(), sc: P.sc, mode: P.mode, title: sc.title, history: P.history, stats, feedback: f };
     S.practices.push(rec); saveCur(); feedbackView(rec);
@@ -387,6 +388,7 @@ function feedbackView(rec) {
   </section>
   ${f.next_setup ? `<section class="sec" id="nextbox">
     <p class="eyebrow">AI 코치가 고른 다음 단계</p>
+    ${f.progress ? `<div class="notice" style="margin:8px 0 12px">지난 연습과 비교: ${esc(f.progress)}</div>` : ''}
     ${f.next_setup.ready ? `<h2>이제 진짜 전화를 걸어도 돼요</h2><p class="muted">${esc(f.next_setup.reason)}</p>`
       : `<h2>${SC_ICON[f.next_setup.scenario]} ${esc(S.script.scenarios.find((x) => x.id === f.next_setup.scenario)?.title || SC_DESC[f.next_setup.scenario])} · ${esc(MODES.find((m) => m.id === f.next_setup.mode).title)}</h2><p class="muted">${esc(f.next_setup.reason)}</p>
       <button class="btn sub" id="nextgo" style="margin-top:12px">추천대로 바로 다시 걸기</button>`}
@@ -453,7 +455,7 @@ function afterView() {
   <section class="sec">
     <h2>할 일</h2>
     ${a.follow_up ? `<div class="notice blue">다시 걸어야 할 전화: ${esc(a.follow_up)} <button class="chip" id="follow" style="margin-left:4px">이 전화 준비하기</button></div>` : ''}
-    ${a.todos.length ? a.todos.map((t, i) => `<div class="todo"><div><b>${esc(t.title)}</b><span>${t.date ? esc(t.date) + (t.time ? ' ' + esc(t.time) : '') : '날짜 없음'}${t.grounded ? '' : ' · 근거 확인 필요'}${t.same_as_before ? ' · 원래 예약 날짜와 같아요, 바뀐 날짜가 맞는지 확인하세요' : ''}</span></div>${t.date ? `<button class="btn sm sub" data-i="${i}">달력에 넣기</button>` : ''}</div>`).join('') : '<p class="muted">새로 생긴 할 일은 없어요.</p>'}
+    ${a.todos.length ? a.todos.map((t, i) => `<div class="todo"><div><b>${esc(t.title)}</b><span>${t.date ? esc(t.date) + (t.time ? ' ' + esc(t.time) : '') : '날짜 없음'}${t.grounded ? '' : ' · 근거 확인 필요'}${t.same_as_before ? ' · 원래 예약 날짜와 같아요, 바뀐 날짜가 맞는지 확인하세요' : ''}${t.weekend && /전화|문의|연락/.test(t.title) ? ' · 주말이에요, 그날 전화를 받는지 확인하세요' : ''}</span></div>${t.date ? `<button class="btn sm sub" data-i="${i}">달력에 넣기</button>` : ''}</div>`).join('') : '<p class="muted">새로 생긴 할 일은 없어요.</p>'}
   </section>
   ${cta(`<div class="row2"><button class="btn ghost" id="log">내 기록</button><button class="btn" id="home">새 통화 준비</button></div>`)}`;
   top();

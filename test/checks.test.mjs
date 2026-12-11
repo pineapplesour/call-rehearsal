@@ -104,3 +104,16 @@ test('통화 뒤 정리: 옮기려던 원래 날짜로 다시 잡히면 표시�
   assert.equal(a.todos[0].same_as_before, true);
   assert.equal(a.todos[1].same_as_before, false);
 });
+
+test('대본: 사용자가 말한 날짜와 다른 날짜를 AI가 쓰면 [확인 필요]', () => {
+  const goal = '치과 예약을 12월 16일 수요일 오후 2시에서 일주일쯤 뒤로 미루고 싶어요';
+  const s = checkScript({ org_name: '하늘치과', opening: '', main: '12월 23일 수요일로 바꾸고 싶어요.', confirm: '12월 22일 화요일 오후 3시로 변경된 거 맞죠?', closing: '', qa: [], branches: [], scenarios: [] },
+    [{ label: '희망 날짜', value: '12월 22일 화요일 오후 3시' }], goal, NOW);
+  assert.match(s.main, /\[확인 필요: 12월 23일\]/);
+  assert.doesNotMatch(s.confirm, /확인 필요/);
+});
+
+test('통화 뒤 정리: 주말 날짜 할 일을 표시한다', () => {
+  const a = checkAfter({ todos: [{ title: '치과에 다시 전화하기', date: '2026-12-13', time: '', evidence: '' }] }, '', NOW, '');
+  assert.equal(a.todos[0].weekend, true);
+});

@@ -1,0 +1,103 @@
+{
+ "summary": {
+  "date": "2026-12-11T03:44:54.427Z",
+  "n": 10,
+  "ok": 9,
+  "goals_total": 25,
+  "goals_done_after_check": 5,
+  "downgraded": 0,
+  "downgraded_cases": 0,
+  "ready_overridden": 0,
+  "improve_dropped": 0
+ },
+ "rows": [
+  {
+   "goal": "다니는 치과 예약을 12월 16일 오후 2시에서 일주일쯤 뒤로 미루고 싶어요.",
+   "goals": 3,
+   "done": 0,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "택배가 배송 완료로 떴는데 문 앞에 없어요. 택배사에 전화해야 해요.",
+   "goals": 3,
+   "done": 0,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "카페 알바인데 오늘 열이 나서 오후 5시 출근을 못 할 것 같아요. 점장님께 말씀드려야 해요.",
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": false
+  },
+  {
+   "goal": "욕실 천장에서 물이 떨어져요. 관리사무소에 전화해서 확인을 요청하려고요.",
+   "goals": 3,
+   "done": 1,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "휴대폰 요금에 안 쓰는 부가서비스가 붙어 있어요. 통신사에 해지 요청하고 싶어요.",
+   "goals": 3,
+   "done": 0,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "헬스장 회원권을 중간에 환불받고 싶어요.",
+   "goals": 2,
+   "done": 1,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "은행에 카드를 잃어버려서 분실 신고를 하고 싶어요.",
+   "goals": 3,
+   "done": 0,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "식당에 금요일 저녁 7시 4명 예약하고 싶어요.",
+   "goals": 3,
+   "done": 1,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "인터넷이 자꾸 끊겨서 통신사에 기사 방문을 요청하려고요.",
+   "goals": 3,
+   "done": 1,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  },
+  {
+   "goal": "세탁소에 맡긴 코트를 언제 찾을 수 있는지 물어보려고요.",
+   "goals": 2,
+   "done": 1,
+   "downgraded": 0,
+   "ready_overridden": false,
+   "improve_dropped": 0,
+   "ok": true
+  }
+ ]
+}

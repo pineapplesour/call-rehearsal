@@ -43,8 +43,11 @@ export function groundScript(s, source, nowMs = Date.now()) {
   const now = new Date(nowMs + 9 * 3600 * 1000);
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const flagged = new Set();
+  // 사용자가 날짜를 직접 말했으면(예: 16일, 22일) 대본의 날짜는 그 안에서만 인정한다(대본 안 날짜 엇갈림 방지)
+  const srcDays = new Set([...String(source).matchAll(/(\d{1,2})\s*일(?!\s*(동안|간|정도|쯤))/g)].map((x) => +x[1]));
   const dateOk = (m, d) => {
     if (src.includes(norm(`${m}월${d}일`))) return true;
+    if (srcDays.size) return srcDays.has(d);
     if (!rel) return false;
     const y = +m < now.getUTCMonth() - 1 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
     const diff = (Date.UTC(y, m - 1, d) - today) / 86400000;
@@ -127,6 +130,7 @@ export function checkAfter(a, note, nowMs = Date.now(), goal = '') {
       time: /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : '',
       grounded: !t.evidence || src.includes(norm(t.evidence).slice(0, 10)),
       same_as_before: moving && !!date && orig.has(date),
+      weekend: !!date && [0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay()),
     };
   });
   const confirmed = (a.confirmed || []).map((c) => {
