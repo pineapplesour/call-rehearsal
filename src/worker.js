@@ -198,7 +198,7 @@ async function handleAfter(b, env) {
   const parts = [{ text: afterPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], note, hasAudio: !!audio, now: kstNow() }) }];
   if (audio) parts.push({ inlineData: { mimeType: 'audio/wav', data: audio } });
   const { model, ms, data } = await callJSON(env, { parts, schema: AFTER_SCHEMA, system: 'You summarize the outcome of a real phone call into a Korean memo. Output JSON only.', temperature: 0.2 });
-  return json({ ...withDateFix(checkAfter(data, note)), meta: { model, ms } });
+  return json({ ...withDateFix(checkAfter(data, note, Date.now(), clip(b.goal, 600))), meta: { model, ms } });
 }
 
 export default {

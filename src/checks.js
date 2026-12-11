@@ -108,9 +108,16 @@ export function checkFeedback(f, plan, history) {
 }
 
 // 6) 통화 뒤 정리: 날짜 형식 검사, 근거 없는 할 일 표시
-export function checkAfter(a, note, nowMs = Date.now()) {
+export function checkAfter(a, note, nowMs = Date.now(), goal = '') {
   const src = norm(note || a.heard || '');
   const relFixed = [];
+  // 원래 일정을 옮기려던 전화인데, 정리된 일정이 원래 날짜와 같으면 표시(받아 적기·날짜 계산 실수 잡기)
+  const base = new Date(nowMs + 9 * 3600 * 1000);
+  const moving = /(미루|변경|바꾸|옮기|당기)/.test(goal);
+  const orig = new Set([...String(goal).matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)].map(([, m, d]) => {
+    const y = +m < base.getUTCMonth() - 1 ? base.getUTCFullYear() + 1 : base.getUTCFullYear();
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }));
   const todos = (a.todos || []).map((t) => {
     let date = /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : '';
     const r = relDate(t.evidence, nowMs) || relDate(t.title, nowMs);
@@ -119,6 +126,7 @@ export function checkAfter(a, note, nowMs = Date.now()) {
       ...t, date,
       time: /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : '',
       grounded: !t.evidence || src.includes(norm(t.evidence).slice(0, 10)),
+      same_as_before: moving && !!date && orig.has(date),
     };
   });
   const confirmed = (a.confirmed || []).map((c) => {

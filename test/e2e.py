@@ -21,7 +21,7 @@ async def main():
         await pg.wait_for_selector('#fields', timeout=90000); await shot('02-plan')
         for inp in await pg.locator('#fields input').all():
             lab = await inp.evaluate("e => e.closest('.field').querySelector('label').textContent")
-            if not await inp.input_value() and ('예약' in lab or '날짜' in lab or '시간' in lab): await inp.fill('다음 주 화요일 오후 3시')
+            if not await inp.input_value() and ('예약' in lab or '날짜' in lab or '시간' in lab): await inp.fill('12월 22일 화요일 오후 3시')
         await pg.click('#go'); await pg.wait_for_timeout(300)
         if await pg.locator('#fields').count(): await pg.click('#go')
         await pg.wait_for_selector('#scs', timeout=120000); await shot('03-script')
@@ -30,7 +30,7 @@ async def main():
         await pg.wait_for_selector('.bub.them', timeout=60000)
         await pg.wait_for_function("!document.querySelector('#send').disabled", timeout=60000)
         await pg.click('#hintb')
-        for say in ['안녕하세요, 이번 주 오후 2시에 예약한 박형빈인데요, 예약을 다음 주로 미루고 싶어서요.', '다음 주 화요일 오후 3시 가능할까요?', '네 그 시간으로 해 주세요. 그럼 바뀐 날짜랑 시간 한 번만 다시 말씀해 주시겠어요?', '네 감사합니다. 안녕히 계세요.']:
+        for say in ['안녕하세요, 16일 수요일 오후 2시에 예약한 박형빈인데요, 예약을 일주일쯤 뒤로 미루고 싶어서요.', '22일 화요일 오후 3시 가능할까요?', '네 그 시간으로 해 주세요. 그럼 바뀐 날짜랑 시간 한 번만 다시 말씀해 주시겠어요?', '네 감사합니다. 안녕히 계세요.']:
             if await pg.locator('#fb').count(): break
             await pg.fill('#say', say); await pg.click('#send')
             if say.startswith('네 그'): await pg.wait_for_function("document.querySelector('#fb') || !document.querySelector('#send').disabled", timeout=60000); await shot('04-call', full=False)
@@ -40,7 +40,7 @@ async def main():
         await pg.click('#fb'); await pg.wait_for_selector('.score', timeout=90000); await shot('05-feedback')
         if await pg.locator('#nextbox').count(): await pg.locator('#nextbox').scroll_into_view_if_needed(); await pg.evaluate("window.scrollBy(0,-200)"); await shot('05b-next', full=False)
         await pg.click('#real'); await pg.wait_for_selector('#note'); await shot('06-real')
-        await pg.fill('#note', '다음 주 수요일 오후 4시로 바꿨어요. 하루 전에 문자 준대요. 바꾼 뒤에 또 취소하면 위약금이 있대요. 그리고 스케일링도 같이 받을 수 있는지는 내일 오전에 제가 다시 전화해서 물어보기로 했어요.')
+        await pg.fill('#note', '12월 23일 수요일 오후 4시로 바꿨어요. 하루 전에 문자 준대요. 바꾼 뒤에 또 취소하면 위약금이 있대요. 그리고 스케일링도 같이 받을 수 있는지는 내일 오전에 제가 다시 전화해서 물어보기로 했어요.')
         await pg.click('#go'); await pg.wait_for_selector('.todo, .kv', timeout=90000); await shot('07-after')
         if await pg.locator('#follow').count(): print('FOLLOW_UP ok')
         async with pg.expect_download() as dl:

@@ -7,7 +7,7 @@ const marks = (s) => esc(s).replace(/\[([^\]]{1,20})\]/g, '<span class="blank">[
 // 예시 날짜는 오늘 기준으로 만든다(요일이 틀리지 않게)
 const soon = (() => { const d = new Date(); d.setDate(d.getDate() + 5); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`; })();
 const SAMPLES = [
-  { icon: '🦷', label: '치과 예약 미루기', goal: `다니는 치과 예약을 ${soon} 오후 2시에서 다음 주로 미루고 싶어요. 제 이름은 박형빈이에요.` },
+  { icon: '🦷', label: '치과 예약 미루기', goal: `다니는 치과 예약을 ${soon} 오후 2시에서 일주일쯤 뒤로 미루고 싶어요. 제 이름은 박형빈이에요.` },
   { icon: '📦', label: '택배 분실 문의', goal: '택배가 배송 완료로 떴는데 문 앞에 없어요. 운송장 번호는 5512-3381-0045이고 어제 저녁 7시에 완료로 떴어요. 택배사 고객센터에 전화해야 해요.' },
   { icon: '🧋', label: '알바 결근 연락', goal: '카페 알바인데 오늘 열이 38도라서 오후 5시 출근을 못 할 것 같아요. 점장님께 전화로 말씀드려야 해요.' },
   { icon: '💧', label: '관리사무소 누수 신고', goal: '욕실 천장에서 물이 떨어져요. 윗집 문제 같아요. 101동 1203호에 살고 관리사무소에 전화해서 확인을 요청하려고요.' },
@@ -453,7 +453,7 @@ function afterView() {
   <section class="sec">
     <h2>할 일</h2>
     ${a.follow_up ? `<div class="notice blue">다시 걸어야 할 전화: ${esc(a.follow_up)} <button class="chip" id="follow" style="margin-left:4px">이 전화 준비하기</button></div>` : ''}
-    ${a.todos.length ? a.todos.map((t, i) => `<div class="todo"><div><b>${esc(t.title)}</b><span>${t.date ? esc(t.date) + (t.time ? ' ' + esc(t.time) : '') : '날짜 없음'}${t.grounded ? '' : ' · 근거 확인 필요'}</span></div>${t.date ? `<button class="btn sm sub" data-i="${i}">달력에 넣기</button>` : ''}</div>`).join('') : '<p class="muted">새로 생긴 할 일은 없어요.</p>'}
+    ${a.todos.length ? a.todos.map((t, i) => `<div class="todo"><div><b>${esc(t.title)}</b><span>${t.date ? esc(t.date) + (t.time ? ' ' + esc(t.time) : '') : '날짜 없음'}${t.grounded ? '' : ' · 근거 확인 필요'}${t.same_as_before ? ' · 원래 예약 날짜와 같아요, 바뀐 날짜가 맞는지 확인하세요' : ''}</span></div>${t.date ? `<button class="btn sm sub" data-i="${i}">달력에 넣기</button>` : ''}</div>`).join('') : '<p class="muted">새로 생긴 할 일은 없어요.</p>'}
   </section>
   ${cta(`<div class="row2"><button class="btn ghost" id="log">내 기록</button><button class="btn" id="home">새 통화 준비</button></div>`)}`;
   top();

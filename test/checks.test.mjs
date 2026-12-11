@@ -94,3 +94,13 @@ test('상대 날짜: "다음 주 수요일"을 달력으로 계산하고 AI가 �
   assert.equal(a.confirmed[0].value, '다음 주 수요일 오후 4시(12월 16일)');
   assert.equal(a.checks.rel_date_fixed.length, 1);
 });
+
+test('통화 뒤 정리: 옮기려던 원래 날짜로 다시 잡히면 표시한다', () => {
+  const goal = '치과 예약을 12월 16일 수요일 오후 2시에서 일주일쯤 뒤로 미루고 싶어요';
+  const a = checkAfter({ todos: [
+    { title: '치과 진료 받기', date: '2026-12-16', time: '16:00', evidence: '' },
+    { title: '치과 진료 받기', date: '2026-12-23', time: '16:00', evidence: '' },
+  ] }, '', NOW, goal);
+  assert.equal(a.todos[0].same_as_before, true);
+  assert.equal(a.todos[1].same_as_before, false);
+});
