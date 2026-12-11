@@ -172,16 +172,30 @@ async function handleScript(b, env) {
   return json({ ...checkScript(withDateFix(data), answers, goal), meta: { model, ms } });
 }
 
+// 음성 받아 적기는 대화 맥락 없이 따로 한다. 상대역 턴과 한 번에 하면 AI가 "성함이요?" 다음엔 이름을 말했겠지 하고
+// 들리지 않은 말을 지어내는 일이 실측에서 나왔다(2026-12-11, 3번 중 3번).
+const ASR_SCHEMA = { type: 'OBJECT', properties: { heard: { type: 'STRING' }, unclear: { type: 'BOOLEAN' } }, required: ['heard', 'unclear'] };
+async function transcribe(env, audio) {
+  const { data } = await callJSON(env, { parts: [{ text: '첨부한 한국어 음성을 들리는 그대로 받아 적으세요. 앞뒤 사정을 추측해 채우거나 고치지 말고, 말이 없거나 알아들을 수 없으면 heard는 빈 문자열, unclear=true.' }, { inlineData: { mimeType: 'audio/wav', data: audio } }], schema: ASR_SCHEMA, system: 'You are a Korean speech transcriber. Output JSON only.', models: FAST, temperature: 0, timeout: 15000, hedge: 5000 });
+  const heard = (data.heard || '').trim();
+  return { heard, unclear: !!data.unclear || !heard };
+}
+
 async function handleTurn(b, env) {
   const mode = ['kind', 'busy', 'tough'].includes(b.mode) ? b.mode : 'kind';
   const history = Array.isArray(b.history) ? b.history.slice(-24).map((h) => ({ who: h.who === 'me' ? 'me' : 'them', text: clip(h.text, 400) })) : [];
   const text = clip(b.text, 400).trim();
   const audio = typeof b.audio === 'string' && b.audio.length > 100 ? b.audio : '';
   if (!text && !audio && history.length) return json({ error: '말이 들리지 않았어요. 다시 말하거나 글로 적어 주세요.' }, 400);
-  const parts = [{ text: kstNow() + '\n' + turnPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, mode, history, text, hasAudio: !!audio, turnNo: history.filter((h) => h.who === 'me').length + 1 }) }];
-  if (audio) parts.push({ inlineData: { mimeType: 'audio/wav', data: audio } });
+  let said = text;
+  if (!said && audio) {
+    const asr = await transcribe(env, audio);
+    if (asr.unclear) return json({ heard: '', unclear: true, reply: '죄송한데 잘 안 들렸어요. 다시 한번 말씀해 주시겠어요?', goals_done: [], end_call: false, hint: '', meta: { model: 'asr' } });
+    said = asr.heard;
+  }
+  const parts = [{ text: kstNow() + '\n' + turnPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], scenario: b.scenario || {}, mode, history, text: said, hasAudio: false, turnNo: history.filter((h) => h.who === 'me').length + 1 }) }];
   const { model, ms, data } = await callJSON(env, { parts, schema: TURN_SCHEMA, system: 'You role-play the person who answers a Korean phone call, for rehearsal. Stay in character. Output JSON only.', models: FAST, temperature: 0.7, timeout: 20000, hedge: 4500 });
-  return json({ ...withDateFix(checkTurn(data, b.plan || {}, text)), meta: { model, ms } });
+  return json({ ...withDateFix(checkTurn({ ...data, heard: said, unclear: false }, b.plan || {}, said)), meta: { model, ms } });
 }
 
 async function handleFeedback(b, env) {
@@ -195,10 +209,15 @@ async function handleAfter(b, env) {
   const note = clip(b.note, 1500).trim();
   const audio = typeof b.audio === 'string' && b.audio.length > 100 ? b.audio : '';
   if (!note && !audio) return json({ error: '통화 결과를 말하거나 적어 주세요' }, 400);
-  const parts = [{ text: afterPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], note, hasAudio: !!audio, now: kstNow() }) }];
-  if (audio) parts.push({ inlineData: { mimeType: 'audio/wav', data: audio } });
+  let said = note;
+  if (!said && audio) {
+    const asr = await transcribe(env, audio);
+    if (asr.unclear) return json({ error: '말이 잘 들리지 않았어요. 다시 말하거나 글로 적어 주세요.' }, 400);
+    said = asr.heard;
+  }
+  const parts = [{ text: afterPrompt({ goal: clip(b.goal, 600), plan: b.plan || {}, answers: b.answers || [], note: said, hasAudio: false, now: kstNow() }) }];
   const { model, ms, data } = await callJSON(env, { parts, schema: AFTER_SCHEMA, system: 'You summarize the outcome of a real phone call into a Korean memo. Output JSON only.', temperature: 0.2 });
-  return json({ ...withDateFix(checkAfter(data, note, Date.now(), clip(b.goal, 600))), meta: { model, ms } });
+  return json({ ...withDateFix(checkAfter({ ...data, heard: said }, said, Date.now(), clip(b.goal, 600))), meta: { model, ms } });
 }
 
 export default {
