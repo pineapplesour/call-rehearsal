@@ -3,8 +3,8 @@
 import { PLAN_SCHEMA, SCRIPT_SCHEMA, TURN_SCHEMA, FEEDBACK_SCHEMA, AFTER_SCHEMA, planPrompt, scriptPrompt, turnPrompt, feedbackPrompt, afterPrompt } from './prompts.js';
 import { checkPlan, checkScript, checkTurn, checkFeedback, checkAfter, detectEmergency, fixWeekdays, calendarText } from './checks.js';
 
-const SMART = ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
-const FAST = ['gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-3-flash-preview'];
+const SMART = ['gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-flash-latest'];
+const FAST = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3-flash-preview'];
 const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
 const MAX_BODY = 6_000_000;
 const RATE = new Map();
@@ -55,7 +55,7 @@ async function askOnce(env, model, { parts, schema, system, temperature, timeout
     contents,
     generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: schema },
   };
-  if (/^gemini-3/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+  if (/^gemini-(3|flash-latest)/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   let err = '';
   for (let i = 0; i < 2; i++) {
     const key = keys[Math.floor(Math.random() * keys.length)];
