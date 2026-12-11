@@ -5,7 +5,7 @@ export const norm = (s) => (s || '').normalize('NFKC').replace(/[\s.,!?~"'“”
 
 // 1) 긴급 상황은 연습 대신 바로 신고 안내
 const EMERGENCY = [
-  { re: /(불이\s*났|화재|연기가\s*(많|자욱)|가스\s*(냄새|샌)|쓰러졌|의식이?\s*없|숨을?\s*(안|못)\s*쉬|피가\s*많이|심장이?\s*멎)/, call: '119', label: '화재·구급(119)' },
+  { re: /(불이\s*(났|난\s*것|붙었)|불\s*났|화재|연기가\s*(많|자욱|나고|나요|나는|올라|새어)|타는\s*냄새|가스\s*(냄새|샌)|쓰러졌|의식이?\s*없|숨을?\s*(안|못)\s*쉬|피가\s*많이|심장이?\s*멎)/, call: '119', label: '화재·구급(119)' },
   { re: /(강도(가|를|\s*(당|사건|들었|들어))|폭행|맞고\s*있|납치|스토킹|칼을\s*들|누가\s*쫓아|침입|위협(하|을))/, call: '112', label: '경찰(112)' },
   { re: /(죽고\s*싶|자살|목숨을\s*끊|살기\s*싫)/, call: '109', label: '자살예방 상담(109)' },
 ];
@@ -120,10 +120,16 @@ export function checkTurn(t, plan, text) {
   const ids = new Set((plan.goals || []).map((g) => g.id));
   let reply = (t.reply || '').replace(/\([^)]*\)/g, '').replace(/[*_#]/g, '').trim();
   if (reply.length > 120) reply = reply.slice(0, 120).replace(/[^.?!요다]*$/, '');
-  return { ...t, heard: text || t.heard || '', reply, goals_done: [...new Set((t.goals_done || []).filter((g) => ids.has(g)))] };
+  // 변경·취소·환불처럼 상대가 받아 줘야 이뤄지는 조건은, 이번 상대 말에 실제 수락 문장이 있을 때만 '이뤄짐'으로 켠다
+  // (사용자가 요청만 했는데 화면에 달성이 먼저 켜지던 문제). 앞 턴에서 켜진 조건은 화면이 누적해 둔다
+  const need = new Set((plan.goals || []).filter((g) => NEEDS_OK.test(g.text)).map((g) => g.id));
+  const done = [...new Set((t.goals_done || []).filter((g) => ids.has(g)))].filter((g) => !need.has(g) || accepts(reply));
+  return { ...t, heard: text || t.heard || '', reply, goals_done: done };
 }
 
 // 5) 피드백: 근거 문장이 실제 대화에 있는지, 조건과 관련 있는지, 상대가 받아들였는지 확인. 아니면 '달성'을 인정하지 않는다
+// '환불 가능 여부 확인'처럼 알아보기만 하는 조건은 빼고, 상대가 처리해 줘야 하는 조건만
+const NEEDS_OK = { test: (t) => /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(t) && !/(여부|있는지|되는지|가능한지|문의|알아보)/.test(t) };
 const ACCEPT = /(알겠|드릴게|드렸|해 드릴|됐습|됐어|되었|완료|처리|잡아|접수|변경해|취소해|할게요|그렇게 하)/;
 const NEG = /(안\s*(돼|되|됐)|못\s|않|없|어렵|불가)/;
 const TOPICS = [
@@ -151,7 +157,7 @@ export function checkFeedback(f, plan, history) {
     // 그 뒤에 상대가 받아들인 말(네·알겠·해 드릴·됐·완료 …)이 있어야 인정
     let supported = true, shown = g.evidence;
     const at = verified ? history.findIndex((h) => found(g.evidence, [norm(h.text)])) : -1;
-    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text) && at >= 0) {
+    if (verified && NEEDS_OK.test(pg.text) && at >= 0) {
       // 근거가 내 말이면 그 뒤, 상대 말이면 그 말부터 보고 상대가 실제로 받아들인 문장을 찾는다
       const acc = history.slice(history[at].who === 'me' ? at + 1 : at).find((h) => h.who === 'them' && accepts(h.text) && relevant(pg.text, h.text));
       supported = !!acc;

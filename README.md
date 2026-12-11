@@ -55,8 +55,8 @@ wrangler.toml
 | 대본·연습 상황 | `/api/script` | 같음 |
 | 받아 적기 → 상대역 한 턴 | `/api/turn` | 마이크 녹음은 먼저 대화 맥락 없이 따로 받아 적고(맥락을 주면 AI가 들리지 않은 말을 지어내는 일이 실측에서 나와 분리), 그 글로 상대역 답을 만듦. 속도 우선 목록(gemini-flash-lite-latest 먼저) |
 | 상대 목소리 | `/api/tts` | gemini-2.5-flash-preview-tts (성격마다 다른 목소리) |
-| 피드백·다음 단계 | `/api/feedback` | 정확도 우선 목록. 다음 연습 상황·성격 또는 "이제 걸어도 됨"을 AI가 고름 |
-| 통화 뒤 정리 | `/api/after` | 정확도 우선 목록 (음성 또는 글). 다시 걸 전화가 있으면 follow_up |
+| 피드백·다음 단계 | `/api/feedback` | SMART 목록(flash-lite 먼저, 막히면 3-flash-preview·flash-latest). 다음 연습 상황·성격 또는 "이제 걸어도 됨"을 AI가 고름 |
+| 통화 뒤 정리 | `/api/after` | SMART 목록 (음성 또는 글). 다시 걸 전화가 있으면 follow_up |
 
 각 응답의 `meta.model`에 실제로 답한 모델 버전(Google 응답의 modelVersion)이 남습니다. 2026-12-11 실측: 상위 모델(gemini-3-flash-preview)을 먼저 부르게 해 봤더니 계획 20건 중 17건은 결국 flash-lite가 답했고(상위 모델이 늦거나 한도에 걸려 넘어감) 대기만 10초대로 늘어서, 지금은 gemini-flash-lite-latest(= gemini-3.5-flash-lite)가 먼저 답하고 늦거나 실패하면 상위 모델이 이어받게 했습니다. 이름이 gemini-2.5-flash인 요청은 지금 Google 쪽에서 gemini-3.5-flash-lite로 답이 와서 목록에서 뺐습니다.
 

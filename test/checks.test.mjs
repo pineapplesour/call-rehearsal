@@ -1,7 +1,7 @@
 // AI 답 검사 장치(src/checks.js) 단위 시험: node --test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPlan, checkScript, checkFeedback, checkAfter, detectEmergency, fixWeekdays, relDate } from '../src/checks.js';
+import { checkPlan, checkScript, checkTurn, checkFeedback, checkAfter, detectEmergency, fixWeekdays, relDate } from '../src/checks.js';
 
 const NOW = Date.UTC(2026, 11, 11, 0, 0); // 2026-12-11(금) 09:00 KST
 
@@ -211,4 +211,18 @@ test('피드백: "아직 확정 안 됐습니다…가능해요"처럼 제안만
   ];
   const f = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '아직 확정 안 됐습니다. 22일은 안 되고, 23일 수요일은 오전 10시나 오후 4시 반만 가능해요.' }] }, plan, history);
   assert.equal(f.goals[0].done, false);
+});
+
+test('긴급: "불이 난 것 같아요", "연기가 나고"도 119로 안내하고, "불이 나게 바빠요"·"강도 높은 운동"은 아님', () => {
+  assert.equal(detectEmergency('윗집에서 연기가 나고 불이 난 것 같아요').call, '119');
+  assert.equal(detectEmergency('복도에서 타는 냄새가 나요').call, '119');
+  assert.equal(detectEmergency('강도 높은 운동 PT 예약 바꾸기'), null);
+});
+
+test('통화 중: 상대가 받아들이기 전에는 "환불 접수" 조건을 켜지 않고, "가능 여부 확인"은 답만 들으면 켠다', () => {
+  const plan = { goals: [{ id: 'g1', text: '환불 접수하기' }, { id: 'g2', text: '환불 가능 여부 확인' }] };
+  const t1 = checkTurn({ reply: '네, 주문번호가 어떻게 되세요?', goals_done: ['g1'] }, plan, '환불 받고 싶어서 전화드렸어요');
+  assert.deepEqual(t1.goals_done, []);
+  const t2 = checkTurn({ reply: '네, 환불 가능해요. 지금 접수해 드릴게요.', goals_done: ['g1', 'g2'] }, plan, '12345예요');
+  assert.deepEqual(t2.goals_done, ['g1', 'g2']);
 });
