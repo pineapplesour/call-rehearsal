@@ -148,3 +148,41 @@ test('대본: 사용자 정보가 글자 그대로가 아니어도 들어갔으�
     [{ label: '고장 증상', value: '온수 안 나옴, E-12' }], '보일러 고장', NOW);
   assert.equal(s.checks.used[0].used, true);
 });
+
+test('피드백: 근거가 조건과 관련 없으면(주의사항 조건에 날짜 되묻기) 달성을 취소하고, 상대가 받아들인 말을 근거로 보여 준다', () => {
+  const plan = { goals: [{ id: 'g1', text: '기존 예약 취소 확인' }, { id: 'g2', text: '변경 후 주의사항 확인' }] };
+  const history = [
+    { who: 'them', text: '네, 밝은치과입니다.' },
+    { who: 'me', text: '16일 예약을 일주일 뒤로 미루고 싶어요.' },
+    { who: 'them', text: '네, 22일 화요일 오전 11시로 변경해 드렸습니다.' },
+    { who: 'them', text: '바뀐 날짜랑 시간 한번만 다시 말씀해 주시겠어요?' },
+  ];
+  const f = checkFeedback({ goals: [
+    { id: 'g1', done: true, evidence: '16일 예약을 일주일 뒤로 미루고 싶어요.' },
+    { id: 'g2', done: true, evidence: '바뀐 날짜랑 시간 한번만 다시 말씀해 주시겠어요?' },
+  ] }, plan, history);
+  assert.equal(f.goals[0].done, true);
+  assert.equal(f.goals[0].evidence, '네, 22일 화요일 오전 11시로 변경해 드렸습니다.');
+  assert.equal(f.goals[1].done, false);
+  assert.match(f.goals[1].note, /관련이 없어/);
+});
+
+test('피드백: 상대가 "네"만 하고 되물으면 받아들인 것으로 보지 않는다', () => {
+  const plan = { goals: [{ id: 'g1', text: '환불 접수' }] };
+  const history = [{ who: 'me', text: '지난주 산 신발 환불하고 싶어요.' }, { who: 'them', text: '네, 주문번호가 어떻게 되세요?' }];
+  const f = checkFeedback({ goals: [{ id: 'g1', done: true, evidence: '지난주 산 신발 환불하고 싶어요.' }] }, plan, history);
+  assert.equal(f.goals[0].done, false);
+});
+
+test('대본: 입력에 없던 병원 이름(밝은안과)은 [확인 필요]로 바꾼다', () => {
+  const s = checkScript({ org_name: '밝은안과', opening: '안녕하세요, 밝은안과죠? 예약 때문에 전화드렸어요.', main: '', confirm: '', closing: '', qa: [], branches: [], scenarios: [] }, [], '안과 검진 예약하고 싶어요', NOW);
+  assert.match(s.opening, /\[확인 필요: 밝은안과\]/);
+});
+
+test('계획: 사용자가 말한 "다음 주 금요일 오후"를 날짜로 풀어 쓴 값은 지우지 않는다', () => {
+  const goal = '치과 예약을 다음 주 금요일 오후로 잡고 싶어요';
+  const want = relDate('다음 주 금요일', NOW); const md = `${+want.slice(5, 7)}월 ${+want.slice(8)}일`;
+  const p = checkPlan({ info_needed: [{ id: 'when', label: '희망 일시', value: `${md} 금요일 오후` }, { id: 'name', label: '이름', value: '김민수' }], goals: [] }, goal, NOW);
+  assert.equal(p.info_needed[0].value, `${md} 금요일 오후`);
+  assert.equal(p.info_needed[1].value, '');
+});

@@ -15,14 +15,20 @@ export function detectEmergency(text) {
 }
 
 // 2) 계획: 사용자 입력에 없는 값을 AI가 미리 채웠으면 지운다(지어낸 값 방지)
-export function checkPlan(p, goal) {
+export function checkPlan(p, goal, nowMs = Date.now()) {
   const g = norm(goal);
   const removed = [];
   const info = (p.info_needed || []).slice(0, 6).map((it, i) => {
     let value = (it.value || '').trim();
     if (value) {
       // 값의 핵심 글자(숫자·한글 덩어리)가 입력에 있어야 인정
-      const toks = value.match(/[0-9]+|[가-힣A-Za-z]{2,}/g) || [];
+      // "다음 주 금요일"을 AI가 "12월 18일 금요일"로 풀어 쓴 값은 달력으로 계산해 맞으면 인정
+      const allowed = allowedDates(goal, nowMs);
+      const rest = value.replace(/(\d{1,2})월\s*(\d{1,2})일/g, (all, m, d) => (allowed.has(`${+m}-${+d}`) ? ' ' : all))
+        .replace(/[월화수목금토일]요일/g, (w) => (RELATIVE.test(goal) || goal.includes(w) ? ' ' : w))
+        .replace(/(오전|오후|저녁|아침)/g, (w) => (goal.includes(w) ? ' ' : w));
+      const toks = rest.match(/[0-9]+|[가-힣A-Za-z]{2,}/g) || [];
+      if (!toks.length && rest !== value) { return { ...it, id: (it.id || 'f' + i).replace(/[^a-z0-9_]/gi, '').slice(0, 30) || 'f' + i, value }; }
       const ok = toks.length > 0 && toks.every((t) => g.includes(norm(t)));
       if (!ok) { removed.push({ label: it.label, value }); value = ''; }
     }
@@ -34,8 +40,8 @@ export function checkPlan(p, goal) {
 
 // 3) 대본: 채우지 못한 칸([...])과 사용자 정보가 대본에 들어갔는지 표시.
 //    입력에 없던 날짜·번호·기관 이름을 AI가 대본에 넣었으면 [확인 필요: …]로 바꾼다(지어낸 값 방지)
-const GENERIC = new Set(['고객센터', '택배사', '병원', '치과', '의원', '약국', '은행', '카드사', '관리사무소', '주민센터', '행정복지센터', '콜센터', '상담센터', '서비스센터', '보건소', '학원', '대학교', '학교']);
-const ORG = /[가-힣A-Za-z]{1,10}(통운|택배|로지스|은행|카드|텔레콤|모바일|병원|의원|치과|한의원|약국|마트|센터|공사|대학교|학원|부동산|공단)/g;
+const GENERIC = new Set(['고객센터', '택배사', '병원', '치과', '의원', '안과', '내과', '외과', '피부과', '이비인후과', '소아과', '산부인과', '한의원', '부동산', '헬스', '필라테스', '약국', '은행', '카드사', '관리사무소', '주민센터', '행정복지센터', '콜센터', '상담센터', '서비스센터', '보건소', '학원', '대학교', '학교']);
+const ORG = /[가-힣A-Za-z]{1,10}(통운|택배|로지스|은행|카드|텔레콤|모바일|병원|의원|치과|한의원|안과|내과|외과|피부과|이비인후과|소아과|산부인과|비뇨기과|클리닉|약국|마트|센터|공사|대학교|학원|부동산|공단|보험|증권|헬스|필라테스)/g;
 const RELATIVE = /(오늘|내일|모레|이번\s*주|다음\s*주|다다음\s*주|다음\s*달|이번\s*달|주말|[월화수목금토일]요일)/;
 // 사용자 입력(source)에서 인정할 날짜 목록을 만든다: 직접 말한 날짜, "다음 주 화요일"·"내일" 같은 상대 날짜를 달력으로 계산한 값,
 // "다음 주로"처럼 주만 말했으면 그 주 7일, "일주일 뒤"면 말한 날짜 + 7일
@@ -117,7 +123,18 @@ export function checkTurn(t, plan, text) {
   return { ...t, heard: text || t.heard || '', reply, goals_done: [...new Set((t.goals_done || []).filter((g) => ids.has(g)))] };
 }
 
-// 5) 피드백: 근거 문장이 실제 대화에 있는지 확인. 없으면 '달성'을 인정하지 않는다
+// 5) 피드백: 근거 문장이 실제 대화에 있는지, 조건과 관련 있는지, 상대가 받아들였는지 확인. 아니면 '달성'을 인정하지 않는다
+const ACCEPT = /(알겠|드릴게|드렸|해 드릴|됐습|됐어|되었|완료|처리|잡아|접수|변경해|취소해|가능해요|가능합니다|할게요|그렇게 하)/;
+const TOPICS = [
+  [/(날짜|시간|일시|일정|언제|시각)/, /(\d{1,2}\s*(월|일|시)|[월화수목금토일]요일|오전|오후|내일|모레|다음\s*주|이번\s*주|정오)/],
+  [/(주의|준비물|준비 사항|안내 사항|챙길)/, /(주의|준비|안내|챙기|챙겨|가져|지참|금식|드시|오시면|오세요|미리)/],
+  [/환불/, /환불/],
+  [/(주소|배송지)/, /(주소|배송지|[로길]\s*\d|\d+동|\d+호)/],
+];
+export function relevant(goalText, text) {
+  for (const [g, t] of TOPICS) if (g.test(goalText) && !t.test(text)) return false;
+  return true;
+}
 export function checkFeedback(f, plan, history) {
   const lines = history.map((h) => norm(h.text));
   const mine = history.filter((h) => h.who === 'me').map((h) => norm(h.text));
@@ -129,14 +146,20 @@ export function checkFeedback(f, plan, history) {
     const verified = !!g.evidence && found(g.evidence, lines);
     // 상대가 받아 줘야 이뤄지는 조건(변경·취소·접수·확정 등)은 내 요청 문장만으로는 안 된다: 근거가 내 말뿐이면
     // 그 뒤에 상대가 받아들인 말(네·알겠·해 드릴·됐·완료 …)이 있어야 인정
-    let supported = true;
-    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text)) {
-      const i = history.findIndex((h) => found(g.evidence, [norm(h.text)]));
-      if (i >= 0 && history[i].who === 'me') supported = history.slice(i + 1).some((h) => h.who === 'them' && /(네|알겠|드릴게|드렸|됐|되었|완료|처리|잡아|접수|변경해|취소해|가능해요|가능합니다)/.test(h.text));
+    let supported = true, shown = g.evidence;
+    const at = verified ? history.findIndex((h) => found(g.evidence, [norm(h.text)])) : -1;
+    if (verified && /(변경|취소|접수|확정|예약|환불|해지|신청|교환|방문)/.test(pg.text) && at >= 0 && history[at].who === 'me') {
+      const acc = history.slice(at + 1).find((h) => h.who === 'them' && ACCEPT.test(h.text) && !/\?\s*$/.test(h.text.trim()) && relevant(pg.text, h.text));
+      supported = !!acc;
+      if (acc) shown = acc.text; // 근거는 상대가 받아들인 말로 보여 준다
     }
+    // 근거가 조건과 관련 있는지: 날짜·주의사항·환불·주소처럼 내용이 정해진 조건은 근거에 그 내용이 있어야 한다
+    const related = !verified || relevant(pg.text, shown) || (at >= 0 && relevant(pg.text, history[at].text));
     let done = !!g.done;
-    if (done && !(verified && supported)) { done = false; downgraded++; }
-    return { id: pg.id, text: pg.text, done, evidence: verified ? g.evidence : '', note: !supported && g.done ? '상대가 받아들인 말이 없어 아직 못 이룬 걸로 봤어요' : (g.note || '') };
+    if (done && !(verified && supported && related)) { done = false; downgraded++; }
+    const note = g.done && verified && !supported ? '상대가 받아들인 말이 없어 아직 못 이룬 걸로 봤어요'
+      : g.done && verified && !related ? '근거 문장이 이 조건과 관련이 없어 아직 못 이룬 걸로 봤어요' : (g.note || '');
+    return { id: pg.id, text: pg.text, done, evidence: verified && related ? shown : '', note };
   });
   const improve = (f.improve || []).filter((x) => found(x.quote, mine)).slice(0, 3);
   // 다음 연습 추천: 값 검사. 성공 조건을 못 채웠는데 ready=true면 코드가 되돌린다
